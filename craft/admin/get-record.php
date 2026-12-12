@@ -32,7 +32,7 @@ try {
 
     // Validate table name (security check)
     $allowedTables = ['chains', 'tiers', 'contract_templates', 'available_contracts', 'deployments', 'admin_users', 'secure_settings', 'gas_prices', 'email_logs', 'system_logs', 'admin_audit_log'];
-    
+
     if (!in_array($table, $allowedTables)) {
         http_response_code(400);
         echo json_encode(['error' => 'Invalid table']);

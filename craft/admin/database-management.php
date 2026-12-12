@@ -9,7 +9,7 @@ require_once '../classes/InputSanitizer.php';
 session_start();
 
 // Generate CSRF token ONCE at top of page - only if needed
-if (!isset($_SESSION['csrf_token']) || !isset($_SESSION['csrf_token_time']) || 
+if (!isset($_SESSION['csrf_token']) || !isset($_SESSION['csrf_token_time']) ||
     (time() - $_SESSION['csrf_token_time']) > 3600) {
     $csrfToken = CSRFProtection::generateToken();
 } else {
@@ -45,19 +45,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && CSRFProtection::validateToken($_POS
     try {
         if ($action === 'update') {
             error_log("=== UPDATE DEBUG START ===");
-            
+
             // Define tables that use string IDs instead of numeric
             $stringIdTables = ['chains', 'tiers', 'contract_templates'];
-            
+
             // Use appropriate sanitization based on table type
             if (in_array($selectedTable, $stringIdTables)) {
                 $id = InputSanitizer::sanitizeString($_POST['id'], 50);
             } else {
                 $id = InputSanitizer::sanitizeNumeric($_POST['id']);
             }
-            
+
             $fields = $_POST['fields'] ?? [];
-            
+
             $updateFields = [];
             $params = [];
             // Define JSON fields (excluding form_options)
@@ -65,23 +65,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && CSRFProtection::validateToken($_POS
 
             foreach ($fields as $key => $value) {
                 if ($key === 'id') continue;
-                
+
                 error_log("Processing update field: $key = " . substr($value, 0, 100) . (strlen($value) > 100 ? '...' : ''));
-                
+
                 // Handle form_options as HTML
                 if ($key === 'form_options') {
                     $sanitizedValue = InputSanitizer::sanitizeString($value);
                     error_log("HTML field sanitized for update: $key");
                 } elseif (in_array($key, $jsonFields)) {
                     error_log("Processing JSON field for update: $key");
-                    
+
                     $decoded = json_decode($value, true);
                     if (json_last_error() === JSON_ERROR_NONE) {
                         $sanitizedValue = $value;
                         error_log("Valid JSON field for update: $key");
                     } else {
                         error_log("Converting placeholder text to JSON for update field: $key");
-                        
+
                         if ($key === 'training_guide_text') {
                             if (empty($value) || trim($value) === '') {
                                 $sanitizedValue = json_encode([
@@ -104,18 +104,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && CSRFProtection::validateToken($_POS
                             error_log("Converted text to JSON string for update $key: " . $sanitizedValue);
                         }
                     }
-                    
+
                     $finalCheck = json_decode($sanitizedValue, true);
                     if (json_last_error() !== JSON_ERROR_NONE) {
                         throw new Exception("Failed to create valid JSON for field '$key': " . json_last_error_msg());
                     }
-                    
+
                     error_log("JSON field processed successfully for update: $key");
                 } else {
                     $sanitizedValue = InputSanitizer::sanitizeString($value);
                     error_log("Regular field sanitized for update: $key");
                 }
-                
+
                 // Special handling for encrypted fields
                 if ($selectedTable === 'admin_users' && $key === 'email') {
                     $sanitizedValue = $security->encryptData(InputSanitizer::sanitizeEmail($value));
@@ -127,10 +127,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && CSRFProtection::validateToken($_POS
                     $sanitizedValue = $security->encryptData($value);
                     error_log("Setting value encrypted for update: $key");
                 }
-                
+
                 $updateFields[] = "`$key` = ?";
                 $params[] = $sanitizedValue;
-                
+
                 error_log("Added to update query - Column: $key, Value length: " . strlen($sanitizedValue));
             }
             $params[] = $id;
@@ -139,10 +139,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && CSRFProtection::validateToken($_POS
                 $sql = "UPDATE `$selectedTable` SET " . implode(', ', $updateFields) . " WHERE id = ?";
                 error_log("Update SQL to execute: " . $sql);
                 error_log("Update parameter count: " . count($params));
-                
+
                 $stmt = $pdo->prepare($sql);
                 $stmt->execute($params);
-                
+
                 error_log("Update successful! Affected rows: " . $stmt->rowCount());
                 $message = "Record updated successfully.";
                 $messageType = "success";
@@ -151,7 +151,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && CSRFProtection::validateToken($_POS
                 $message = "Error: No fields to update.";
                 $messageType = "danger";
             }
-            
+
         } elseif ($action === 'delete') {
             $stringIdTables = ['chains', 'tiers', 'contract_templates'];
             if (in_array($selectedTable, $stringIdTables)) {
@@ -159,16 +159,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && CSRFProtection::validateToken($_POS
             } else {
                 $id = InputSanitizer::sanitizeNumeric($_POST['id']);
             }
-            
+
             $stmt = $pdo->prepare("DELETE FROM `$selectedTable` WHERE id = ?");
             $stmt->execute([$id]);
             $message = "Record deleted successfully.";
             $messageType = "success";
-            
+
         } elseif ($action === 'insert') {
             error_log("=== INSERT DEBUG START ===");
             $fields = $_POST['fields'] ?? [];
-            
+
             $columns = [];
             $placeholders = [];
             $params = [];
@@ -177,28 +177,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && CSRFProtection::validateToken($_POS
 
             foreach ($fields as $key => $value) {
                 error_log("Processing field: $key = " . substr($value, 0, 100) . (strlen($value) > 100 ? '...' : ''));
-                
+
                 if (empty($value) && $key !== 'description') {
                     error_log("Skipping empty field: $key");
                     continue;
                 }
-                
+
                 error_log("Including field: $key");
-                
+
                 // Handle form_options as HTML
                 if ($key === 'form_options') {
                     $sanitizedValue = InputSanitizer::sanitizeString($value);
                     error_log("HTML field sanitized: $key");
                 } elseif (in_array($key, $jsonFields)) {
                     error_log("Processing JSON field: $key");
-                    
+
                     $decoded = json_decode($value, true);
                     if (json_last_error() === JSON_ERROR_NONE) {
                         $sanitizedValue = $value;
                         error_log("Valid JSON field: $key");
                     } else {
                         error_log("Converting placeholder text to JSON for field: $key");
-                        
+
                         if ($key === 'training_guide_text') {
                             if (empty($value) || trim($value) === '') {
                                 $sanitizedValue = json_encode([
@@ -220,19 +220,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && CSRFProtection::validateToken($_POS
                             }
                             error_log("Converted text to JSON string for $key: " . $sanitizedValue);
                         }
-                        
+
                         $finalCheck = json_decode($sanitizedValue, true);
                         if (json_last_error() !== JSON_ERROR_NONE) {
                             throw new Exception("Failed to create valid JSON for field '$key': " . json_last_error_msg());
                         }
-                        
+
                         error_log("JSON field processed successfully: $key");
                     }
                 } else {
                     $sanitizedValue = InputSanitizer::sanitizeString($value);
                     error_log("Regular field sanitized: $key");
                 }
-                
+
                 // Special handling for encrypted fields
                 if ($selectedTable === 'admin_users' && $key === 'email') {
                     $sanitizedValue = $security->encryptData(InputSanitizer::sanitizeEmail($value));
@@ -244,11 +244,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && CSRFProtection::validateToken($_POS
                     $sanitizedValue = $security->encryptData($value);
                     error_log("Setting value encrypted: $key");
                 }
-                
+
                 $columns[] = "`$key`";
                 $placeholders[] = "?";
                 $params[] = $sanitizedValue;
-                
+
                 error_log("Added to query - Column: $key, Value length: " . strlen($sanitizedValue));
             }
 
@@ -256,11 +256,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && CSRFProtection::validateToken($_POS
                 $sql = "INSERT INTO `$selectedTable` (" . implode(', ', $columns) . ") VALUES (" . implode(', ', $placeholders) . ")";
                 error_log("SQL to execute: " . $sql);
                 error_log("Parameter count: " . count($params));
-                
+
                 $stmt = $pdo->prepare($sql);
                 $stmt->execute($params);
                 $insertId = $pdo->lastInsertId();
-                
+
                 error_log("Insert successful! New ID: " . $insertId);
                 $message = "Record added successfully.";
                 $messageType = "success";
@@ -313,7 +313,7 @@ if ($selectedTable) {
     $stmt->execute();
     $data = $stmt->fetchAll(PDO::FETCH_ASSOC);
     $hasData = !empty($data);
-    
+
     // Decrypt sensitive data and preprocess form_options for display
     if ($hasData) {
         $security = new SecurityManager();
@@ -376,7 +376,7 @@ if (!empty($columns)) {
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">   
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Database Management - Coin Crafter Pro</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
     <link href="../assets/vendor/tabulator-master/dist/css/tabulator.min.css" rel="stylesheet">
@@ -427,7 +427,7 @@ if (!empty($columns)) {
                     <div class="col-md-4">
                         <label class="form-label">Table Info</label>
                         <div class="small text-muted">
-                            Records: <?php echo count($data); ?> | 
+                            Records: <?php echo count($data); ?> |
                             Columns: <?php echo count($columns); ?>
                             <?php if (!$hasData): ?>
                                 <br><span class="text-warning"><i class="fas fa-exclamation-triangle"></i> No data in this table</span>
@@ -476,8 +476,8 @@ if (!empty($columns)) {
                     <div class="modal-body">
                         <div class="row">
                             <?php foreach ($columns as $column): ?>
-                                <?php if ($column['Field'] !== 'id' && 
-                                          strpos($column['Field'], 'created_at') === false && 
+                                <?php if ($column['Field'] !== 'id' &&
+                                          strpos($column['Field'], 'created_at') === false &&
                                           strpos($column['Field'], 'updated_at') === false): ?>
                                     <div class="col-md-6 mb-3">
                                         <label for="insert_<?php echo htmlspecialchars(trim($column['Field'])); ?>" class="form-label">
@@ -487,12 +487,12 @@ if (!empty($columns)) {
                                             <?php endif; ?>
                                         </label>
                                         <?php if (strpos($column['Type'], 'text') !== false || strpos($column['Type'], 'json') !== false || $column['Field'] === 'form_options'): ?>
-                                            <textarea class="form-control" name="fields[<?php echo htmlspecialchars(trim($column['Field'])); ?>]" 
-                                                      id="insert_<?php echo htmlspecialchars(trim($column['Field'])); ?>" 
+                                            <textarea class="form-control" name="fields[<?php echo htmlspecialchars(trim($column['Field'])); ?>]"
+                                                      id="insert_<?php echo htmlspecialchars(trim($column['Field'])); ?>"
                                                       rows="3" <?php echo $column['Null'] === 'NO' ? 'required' : ''; ?>></textarea>
                                         <?php else: ?>
-                                            <input type="text" class="form-control" 
-                                                   name="fields[<?php echo htmlspecialchars(trim($column['Field'])); ?>]" 
+                                            <input type="text" class="form-control"
+                                                   name="fields[<?php echo htmlspecialchars(trim($column['Field'])); ?>]"
                                                    id="insert_<?php echo htmlspecialchars(trim($column['Field'])); ?>"
                                                    <?php echo $column['Null'] === 'NO' ? 'required' : ''; ?>>
                                         <?php endif; ?>
@@ -538,7 +538,7 @@ if (!empty($columns)) {
     </div>
 
     <?php include 'templates/footer.php'; ?>
-    
+
     <script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
     <script src="../assets/vendor/tabulator-master/dist/js/tabulator.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.11.8/dist/umd/popper.min.js"></script>

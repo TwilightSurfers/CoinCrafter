@@ -2,7 +2,7 @@
 /**
  * Error Translation API
  * Converts technical blockchain errors into plain English explanations
- * 
+ *
  * Features:
  * - Pattern matching against error_translations table
  * - Error logging to deployment_errors table
@@ -10,7 +10,7 @@
  * - Fallback responses for unknown errors
  * - Suggested actions for error resolution
  */
- 
+
 require_once __DIR__ . '/../includes/bootstrap.php';
 
 // Set JSON response headers
@@ -36,39 +36,39 @@ try {
     // Get and decode JSON input
     $input = file_get_contents('php://input');
     $data = json_decode($input, true);
-    
+
     if (json_last_error() !== JSON_ERROR_NONE) {
         throw new Exception('Invalid JSON data');
     }
-    
+
     // Validate CSRF token
     if (!CSRFProtection::validateToken($_SERVER['HTTP_X_CSRF_TOKEN'] ?? $data['csrf_token'] ?? '')) {
         throw new Exception('Invalid CSRF token');
     }
-    
+
     // Get error information
     $errorMessage = InputSanitizer::sanitizeString($data['error_message'] ?? '');
     $errorCode = InputSanitizer::sanitizeString($data['error_code'] ?? '');
     $chainId = InputSanitizer::sanitizeString($data['chain_id'] ?? '');
     $deploymentId = intval($data['deployment_id'] ?? 0);
     $userWallet = InputSanitizer::sanitizeString($data['user_wallet'] ?? '');
-    
+
     if (empty($errorMessage)) {
         throw new Exception('error_message is required');
     }
-    
+
     // Translate the error
     $translation = translateError($pdo, $errorMessage, $errorCode, $chainId);
-    
+
     // Log the error for analysis
     logDeploymentError($pdo, $deploymentId, $userWallet, $chainId, $errorMessage, $errorCode, $translation);
-    
+
     // Return translation
     echo json_encode([
         'success' => true,
         'translation' => $translation
     ]);
-    
+
 } catch (Exception $e) {
     error_log("Error Translation API Error: " . $e->getMessage());
     http_response_code(400);
@@ -91,35 +91,35 @@ try {
 function translateError($pdo, $errorMessage, $errorCode, $chainId) {
     // Normalize error message for pattern matching
     $normalizedError = strtolower(trim($errorMessage));
-    
+
     // Try to find exact pattern match first
     $translation = findExactErrorMatch($pdo, $normalizedError);
-    
+
     if ($translation) {
         return $translation;
     }
-    
+
     // Try pattern matching
     $translation = findPatternMatch($pdo, $normalizedError);
-    
+
     if ($translation) {
         return $translation;
     }
-    
+
     // Try chain-specific error patterns
     $translation = findChainSpecificError($pdo, $normalizedError, $chainId);
-    
+
     if ($translation) {
         return $translation;
     }
-    
+
     // Analyze error content for common keywords
     $translation = analyzeErrorKeywords($normalizedError, $chainId);
-    
+
     if ($translation) {
         return $translation;
     }
-    
+
     // Return fallback translation
     return getFallbackTranslation($errorMessage, $errorCode, $chainId);
 }
@@ -129,16 +129,16 @@ function translateError($pdo, $errorMessage, $errorCode, $chainId) {
  */
 function findExactErrorMatch($pdo, $normalizedError) {
     $stmt = $pdo->prepare("
-        SELECT plain_english_message, suggested_action, error_type 
-        FROM error_translations 
+        SELECT plain_english_message, suggested_action, error_type
+        FROM error_translations
         WHERE LOWER(error_pattern) = ? AND is_active = 1
         ORDER BY priority ASC
         LIMIT 1
     ");
-    
+
     $stmt->execute([$normalizedError]);
     $result = $stmt->fetch(PDO::FETCH_ASSOC);
-    
+
     if ($result) {
         return [
             'plain_english' => $result['plain_english_message'],
@@ -148,7 +148,7 @@ function findExactErrorMatch($pdo, $normalizedError) {
             'match_type' => 'exact'
         ];
     }
-    
+
     return null;
 }
 
@@ -158,15 +158,15 @@ function findExactErrorMatch($pdo, $normalizedError) {
 function findPatternMatch($pdo, $normalizedError) {
     $stmt = $pdo->prepare("
         SELECT error_pattern, plain_english_message, suggested_action, error_type, priority
-        FROM error_translations 
+        FROM error_translations
         WHERE ? LIKE CONCAT('%', LOWER(error_pattern), '%') AND is_active = 1
         ORDER BY priority ASC, LENGTH(error_pattern) DESC
         LIMIT 1
     ");
-    
+
     $stmt->execute([$normalizedError]);
     $result = $stmt->fetch(PDO::FETCH_ASSOC);
-    
+
     if ($result) {
         return [
             'plain_english' => $result['plain_english_message'],
@@ -177,7 +177,7 @@ function findPatternMatch($pdo, $normalizedError) {
             'matched_pattern' => $result['error_pattern']
         ];
     }
-    
+
     return null;
 }
 
@@ -186,7 +186,7 @@ function findPatternMatch($pdo, $normalizedError) {
  */
 function findChainSpecificError($pdo, $normalizedError, $chainId) {
     $chainType = getChainType($chainId);
-    
+
     if ($chainType === 'solana') {
         return analyzeSolanaError($normalizedError);
     } else {
@@ -236,14 +236,14 @@ function analyzeSolanaError($normalizedError) {
             'severity' => 'LOW'
         ]
     ];
-    
+
     foreach ($solanaPatterns as $pattern => $translation) {
         if (str_contains($normalizedError, $pattern)) {
             $translation['match_type'] = 'solana_specific';
             return $translation;
         }
     }
-    
+
     return null;
 }
 
@@ -301,14 +301,14 @@ function analyzeEVMError($normalizedError, $chainId) {
             'severity' => 'MEDIUM'
         ]
     ];
-    
+
     foreach ($evmPatterns as $pattern => $translation) {
         if (str_contains($normalizedError, $pattern)) {
             $translation['match_type'] = 'evm_specific';
             return $translation;
         }
     }
-    
+
     return null;
 }
 
@@ -318,36 +318,36 @@ function analyzeEVMError($normalizedError, $chainId) {
 function analyzeErrorKeywords($normalizedError, $chainId) {
     $keywordPatterns = [
         // Wallet connection issues
-        ['keywords' => ['wallet', 'not', 'connected'], 'type' => 'WALLET_ERROR', 
+        ['keywords' => ['wallet', 'not', 'connected'], 'type' => 'WALLET_ERROR',
          'message' => 'Wallet connection issue detected.',
          'action' => 'Reconnect your wallet and try again.'],
-         
+
         // Network issues
         ['keywords' => ['network', 'timeout'], 'type' => 'NETWORK_ERROR',
          'message' => 'Network connection timeout occurred.',
          'action' => 'Check your internet connection and try again.'],
-         
+
         // Gas/fee issues
         ['keywords' => ['gas', 'fee'], 'type' => 'NETWORK_ERROR',
          'message' => 'Transaction fee issue encountered.',
          'action' => 'Ensure you have enough funds for gas fees.'],
-         
+
         // Contract issues
         ['keywords' => ['revert', 'failed'], 'type' => 'CONTRACT_ERROR',
          'message' => 'Smart contract execution failed.',
          'action' => 'Check your input parameters and try again.'],
-         
+
         // Rate limiting
         ['keywords' => ['rate', 'limit'], 'type' => 'NETWORK_ERROR',
          'message' => 'Too many requests sent too quickly.',
          'action' => 'Wait a few minutes before trying again.'],
-         
+
         // Invalid parameters
         ['keywords' => ['invalid', 'parameter'], 'type' => 'VALIDATION_ERROR',
          'message' => 'Invalid input parameters detected.',
          'action' => 'Check all your token details and correct any errors.']
     ];
-    
+
     foreach ($keywordPatterns as $pattern) {
         $matchCount = 0;
         foreach ($pattern['keywords'] as $keyword) {
@@ -355,7 +355,7 @@ function analyzeErrorKeywords($normalizedError, $chainId) {
                 $matchCount++;
             }
         }
-        
+
         // If most keywords match, use this pattern
         if ($matchCount >= count($pattern['keywords']) - 1) {
             return [
@@ -367,7 +367,7 @@ function analyzeErrorKeywords($normalizedError, $chainId) {
             ];
         }
     }
-    
+
     return null;
 }
 
@@ -377,11 +377,11 @@ function analyzeErrorKeywords($normalizedError, $chainId) {
 function getFallbackTranslation($errorMessage, $errorCode, $chainId) {
     $chainType = getChainType($chainId);
     $chainName = getChainDisplayName($chainId);
-    
+
     // Determine error type from error code or message content
     $errorType = 'UNKNOWN';
     $severity = 'MEDIUM';
-    
+
     if (!empty($errorCode)) {
         if (str_contains(strtolower($errorCode), 'wallet')) {
             $errorType = 'WALLET_ERROR';
@@ -394,16 +394,16 @@ function getFallbackTranslation($errorMessage, $errorCode, $chainId) {
             $severity = 'HIGH';
         }
     }
-    
+
     $baseMessage = 'An unexpected error occurred during token deployment.';
     $baseAction = 'Please try the following steps:';
-    
+
     if ($chainType === 'solana') {
         $action = $baseAction . ' 1) Check your Phantom wallet connection, 2) Ensure you have enough SOL for fees, 3) Try again in a few minutes.';
     } else {
         $action = $baseAction . ' 1) Check your MetaMask connection, 2) Ensure you have enough ' . getChainNativeToken($chainId) . ' for gas, 3) Verify you\'re on the ' . $chainName . ' network.';
     }
-    
+
     return [
         'plain_english' => $baseMessage,
         'suggested_action' => $action,
@@ -422,39 +422,39 @@ function logDeploymentError($pdo, $deploymentId, $userWallet, $chainId, $errorMe
         // Determine template and tier from deployment if we have the ID
         $templateId = 'unknown';
         $tierId = 'unknown';
-        
+
         if ($deploymentId > 0) {
             $stmt = $pdo->prepare("SELECT template_id, tier_id FROM deployments WHERE id = ?");
             $stmt->execute([$deploymentId]);
             $deployment = $stmt->fetch(PDO::FETCH_ASSOC);
-            
+
             if ($deployment) {
                 $templateId = $deployment['template_id'];
                 $tierId = $deployment['tier_id'];
             }
         }
-        
+
         // Check if this error pattern exists already
         $stmt = $pdo->prepare("
-            SELECT id, frequency_count FROM deployment_errors 
+            SELECT id, frequency_count FROM deployment_errors
             WHERE error_code = ? AND chain_id = ? AND template_id = ?
             ORDER BY last_occurred_at DESC LIMIT 1
         ");
-        
+
         $stmt->execute([$errorCode ?: 'unknown', $chainId ?: 'unknown', $templateId]);
         $existingError = $stmt->fetch(PDO::FETCH_ASSOC);
-        
+
         if ($existingError) {
             // Update existing error frequency
             $stmt = $pdo->prepare("
-                UPDATE deployment_errors 
+                UPDATE deployment_errors
                 SET frequency_count = frequency_count + 1,
                     last_occurred_at = NOW(),
                     plain_english_message = ?,
                     suggested_action = ?
                 WHERE id = ?
             ");
-            
+
             $stmt->execute([
                 $translation['plain_english'],
                 $translation['suggested_action'],
@@ -465,12 +465,12 @@ function logDeploymentError($pdo, $deploymentId, $userWallet, $chainId, $errorMe
             $stmt = $pdo->prepare("
                 INSERT INTO deployment_errors (
                     deployment_id, user_wallet, chain_id, tier_id, template_id,
-                    error_code, error_type, severity, raw_error_message, 
+                    error_code, error_type, severity, raw_error_message,
                     sdk_error_details, plain_english_message, suggested_action,
                     frequency_count, first_occurred_at, last_occurred_at, created_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, NOW(), NOW(), NOW())
             ");
-            
+
             $stmt->execute([
                 $deploymentId > 0 ? $deploymentId : null,
                 $userWallet ?: 'unknown',
@@ -486,7 +486,7 @@ function logDeploymentError($pdo, $deploymentId, $userWallet, $chainId, $errorMe
                 $translation['suggested_action']
             ]);
         }
-        
+
     } catch (Exception $e) {
         // Don't fail the API if logging fails
         error_log("Error logging failed: " . $e->getMessage());
@@ -499,13 +499,13 @@ function logDeploymentError($pdo, $deploymentId, $userWallet, $chainId, $errorMe
 function getSeverityForErrorType($errorType) {
     $severityMap = [
         'WALLET_ERROR' => 'HIGH',
-        'CONTRACT_ERROR' => 'HIGH', 
+        'CONTRACT_ERROR' => 'HIGH',
         'NETWORK_ERROR' => 'MEDIUM',
         'VALIDATION_ERROR' => 'MEDIUM',
         'SDK_ERROR' => 'MEDIUM',
         'UNKNOWN' => 'MEDIUM'
     ];
-    
+
     return $severityMap[$errorType] ?? 'MEDIUM';
 }
 
@@ -514,11 +514,11 @@ function getSeverityForErrorType($errorType) {
  */
 function getChainType($chainId) {
     if (empty($chainId)) return 'evm';
-    
+
     if ($chainId === 'solana') {
         return 'solana';
     }
-    
+
     // All others are EVM for now
     return 'evm';
 }
@@ -535,7 +535,7 @@ function getChainDisplayName($chainId) {
         'avalanche' => 'Avalanche',
         'solana' => 'Solana'
     ];
-    
+
     return $chainNames[$chainId] ?? ucfirst($chainId);
 }
 
@@ -545,12 +545,12 @@ function getChainDisplayName($chainId) {
 function getChainNativeToken($chainId) {
     $nativeTokens = [
         'ethereum' => 'ETH',
-        'bsc' => 'BNB', 
+        'bsc' => 'BNB',
         'polygon' => 'MATIC',
         'base' => 'ETH',
         'avalanche' => 'AVAX',
         'solana' => 'SOL'
     ];
-    
+
     return $nativeTokens[$chainId] ?? 'ETH';
 }

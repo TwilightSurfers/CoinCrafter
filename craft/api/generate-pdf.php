@@ -2,7 +2,7 @@
 /**
  * PDF Training Guide Generation API
  * Creates personalized training PDFs for token creators
- * 
+ *
  * Features:
  * - Contract-specific guidance
  * - Chain-specific instructions
@@ -42,16 +42,16 @@ try {
     // Get and decode JSON input
     $input = file_get_contents('php://input');
     $data = json_decode($input, true);
-    
+
     if (json_last_error() !== JSON_ERROR_NONE) {
         throw new Exception('Invalid JSON data');
     }
-    
+
     // Validate CSRF token
     if (!CSRFProtection::validateToken($_SERVER['HTTP_X_CSRF_TOKEN'] ?? $data['csrf_token'] ?? '')) {
         cc_json_error(403, 'Invalid CSRF token');
     }
-    
+
     // Get deployment ID
     $deploymentId = intval($data['deployment_id'] ?? 0);
     if ($deploymentId <= 0) {
@@ -60,10 +60,10 @@ try {
     if (!cc_owns_deployment($deploymentId) && !cc_is_admin()) {
         cc_json_error(403, 'Not authorized for this deployment');
     }
-    
+
     // Generate and serve PDF
     $pdfData = generateTrainingPDF($pdo, $deploymentId);
-    
+
     // Set PDF headers
     header('Content-Type: application/pdf');
     header('Content-Disposition: attachment; filename="' . $pdfData['filename'] . '"');
@@ -71,12 +71,12 @@ try {
     header('Cache-Control: private, no-cache, no-store, must-revalidate');
     header('Pragma: no-cache');
     header('Expires: 0');
-    
+
     echo $pdfData['content'];
-    
+
 } catch (Exception $e) {
     error_log("PDF Generation Error: " . $e->getMessage());
-    
+
     // Return JSON error for AJAX calls
     header('Content-Type: application/json');
     http_response_code(400);
@@ -93,15 +93,15 @@ try {
 function generateTrainingPDF($pdo, $deploymentId) {
     // Get deployment details
     $deployment = getDeploymentDetails($pdo, $deploymentId);
-    
+
     if (!$deployment) {
         throw new Exception('Deployment not found');
     }
-    
+
     if ($deployment['status'] !== 'SUCCESS') {
         throw new Exception('PDF can only be generated for successful deployments');
     }
-    
+
     // Create mPDF instance
     $mpdf = new \Mpdf\Mpdf([
         'mode' => 'utf-8',
@@ -115,23 +115,23 @@ function generateTrainingPDF($pdo, $deploymentId) {
         'margin_footer' => 9,
         'tempDir' => CRAFT_ROOT . 'storage/temp'
     ]);
-    
+
     // Set PDF metadata
     $mpdf->SetTitle($deployment['token_name'] . ' Training Guide');
     $mpdf->SetAuthor('Coin Crafter Pro');
     $mpdf->SetSubject('Token Launch Training Guide');
     $mpdf->SetKeywords($deployment['token_name'] . ', ' . $deployment['token_symbol'] . ', cryptocurrency, token');
-    
+
     // Generate PDF content
     $htmlContent = generatePDFContent($deployment);
-    
+
     // Write HTML to PDF
     $mpdf->WriteHTML($htmlContent);
-    
+
     // Generate filename
-    $filename = sanitizeFilename($deployment['token_name']) . '_' . 
+    $filename = sanitizeFilename($deployment['token_name']) . '_' .
                 $deployment['token_symbol'] . '_Training_Guide.pdf';
-    
+
     return [
         'content' => $mpdf->Output('', 'S'), // Return as string
         'filename' => $filename
@@ -152,14 +152,14 @@ function getDeploymentDetails($pdo, $deploymentId) {
         JOIN contract_templates ct ON d.template_id = ct.id
         WHERE d.id = ?
     ");
-    
+
     $stmt->execute([$deploymentId]);
     $deployment = $stmt->fetch(PDO::FETCH_ASSOC);
-    
+
     if ($deployment) {
         $deployment['form_options'] = json_decode($deployment['form_options'], true);
     }
-    
+
     return $deployment;
 }
 
@@ -168,7 +168,7 @@ function getDeploymentDetails($pdo, $deploymentId) {
  */
 function generatePDFContent($deployment) {
     $chainType = strtoupper((string) $deployment['chain_type']) === 'SOLANA' ? 'solana' : 'evm';
-    
+
     $html = '<!DOCTYPE html>
 <html>
 <head>
@@ -188,7 +188,7 @@ function generatePDFContent($deployment) {
     ' . generatePersonalizationFooter($deployment) . '
 </body>
 </html>';
-    
+
     return $html;
 }
 
@@ -204,7 +204,7 @@ function getPDFStyles() {
             margin: 0;
             padding: 0;
         }
-        
+
         .header {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             color: white;
@@ -212,44 +212,44 @@ function getPDFStyles() {
             text-align: center;
             margin-bottom: 30px;
         }
-        
+
         .header h1 {
             margin: 0;
             font-size: 28px;
             font-weight: bold;
         }
-        
+
         .header .subtitle {
             font-size: 16px;
             margin-top: 10px;
             opacity: 0.9;
         }
-        
+
         .section {
             margin-bottom: 25px;
             padding: 15px;
             border-left: 4px solid #667eea;
             background: #f8f9fa;
         }
-        
+
         .section h2 {
             color: #667eea;
             margin-top: 0;
             margin-bottom: 15px;
             font-size: 20px;
         }
-        
+
         .section h3 {
             color: #495057;
             margin-bottom: 10px;
             font-size: 16px;
         }
-        
+
         .deployment-summary {
             background: #e3f2fd;
             border-left-color: #2196f3;
         }
-        
+
         .warning-box {
             background: #fff3cd;
             border: 1px solid #ffeaa7;
@@ -257,11 +257,11 @@ function getPDFStyles() {
             padding: 15px;
             margin: 15px 0;
         }
-        
+
         .warning-box strong {
             color: #856404;
         }
-        
+
         .success-box {
             background: #d4edda;
             border: 1px solid #c3e6cb;
@@ -269,7 +269,7 @@ function getPDFStyles() {
             padding: 15px;
             margin: 15px 0;
         }
-        
+
         .info-box {
             background: #d1ecf1;
             border: 1px solid #bee5eb;
@@ -277,20 +277,20 @@ function getPDFStyles() {
             padding: 15px;
             margin: 15px 0;
         }
-        
+
         .step-list {
             counter-reset: step-counter;
             list-style: none;
             padding-left: 0;
         }
-        
+
         .step-list li {
             counter-increment: step-counter;
             margin-bottom: 15px;
             padding-left: 40px;
             position: relative;
         }
-        
+
         .step-list li::before {
             content: counter(step-counter);
             position: absolute;
@@ -307,7 +307,7 @@ function getPDFStyles() {
             font-weight: bold;
             font-size: 12px;
         }
-        
+
         .contract-address {
             font-family: monospace;
             background: #f1f3f4;
@@ -315,25 +315,25 @@ function getPDFStyles() {
             border-radius: 4px;
             word-break: break-all;
         }
-        
+
         .cost-breakdown {
             border-collapse: collapse;
             width: 100%;
             margin: 15px 0;
         }
-        
+
         .cost-breakdown th,
         .cost-breakdown td {
             border: 1px solid #dee2e6;
             padding: 8px 12px;
             text-align: left;
         }
-        
+
         .cost-breakdown th {
             background: #f8f9fa;
             font-weight: bold;
         }
-        
+
         .footer {
             margin-top: 40px;
             padding: 20px;
@@ -343,7 +343,7 @@ function getPDFStyles() {
             color: #6c757d;
             text-align: center;
         }
-        
+
         .personalization {
             border-top: 1px solid #dee2e6;
             padding-top: 10px;
@@ -372,20 +372,20 @@ function generateHeader($deployment) {
 function generateDeploymentSummary($deployment) {
     $totalCost = floatval($deployment['platform_fee_usd']);
     $donationAmount = 0;
-    
+
     if ($deployment['donation_tokens'] > 0) {
         $donationAmount = $deployment['donation_tokens'] / pow(10, $deployment['form_options']['decimals'] ?? 18);
     }
-    
+
     return '
     <div class="section deployment-summary">
         <h2>🎉 Deployment Summary</h2>
-        
+
         <div class="success-box">
-            <strong>Congratulations!</strong> Your token has been successfully deployed to the ' . 
+            <strong>Congratulations!</strong> Your token has been successfully deployed to the ' .
             htmlspecialchars($deployment['chain_name']) . ' blockchain.
         </div>
-        
+
         <h3>Token Details</h3>
         <table class="cost-breakdown">
             <tr><th>Token Name</th><td>' . htmlspecialchars($deployment['token_name']) . '</td></tr>
@@ -393,10 +393,10 @@ function generateDeploymentSummary($deployment) {
             <tr><th>Total Supply</th><td>' . number_format($deployment['form_options']['total_supply']) . '</td></tr>
             <tr><th>Blockchain</th><td>' . htmlspecialchars($deployment['chain_name']) . '</td></tr>
             <tr><th>Contract Type</th><td>' . htmlspecialchars($deployment['template_name']) . '</td></tr>
-            <tr><th>Contract Address</th><td><div class="contract-address">' . 
+            <tr><th>Contract Address</th><td><div class="contract-address">' .
                 htmlspecialchars($deployment['contract_address']) . '</div></td></tr>
         </table>
-        
+
         <h3>Cost Breakdown</h3>
         <table class="cost-breakdown">
             <tr><th>Platform Fee</th><td>$' . number_format($deployment['platform_fee_usd'], 2) . '</td></tr>
@@ -412,7 +412,7 @@ function generateDeploymentSummary($deployment) {
 function generateContractSpecificGuidance($deployment) {
     $templateId = $deployment['template_id'];
     $guidance = '';
-    
+
     if (str_contains($templateId, 'Basic_ERC20')) {
         $guidance = getBasicERC20Guidance($deployment);
     } elseif (str_contains($templateId, 'Reflection')) {
@@ -428,7 +428,7 @@ function generateContractSpecificGuidance($deployment) {
     } else {
         $guidance = getGenericTokenGuidance($deployment);
     }
-    
+
     return '
     <div class="section">
         <h2>📋 Contract-Specific Guidance</h2>
@@ -442,7 +442,7 @@ function generateContractSpecificGuidance($deployment) {
 function getBasicERC20Guidance($deployment) {
     return '
     <p>You have deployed a <strong>Basic ERC20 Token</strong> - the foundation of most cryptocurrency projects.</p>
-    
+
     <div class="info-box">
         <h3>Key Features of Your Token:</h3>
         <ul>
@@ -452,9 +452,9 @@ function getBasicERC20Guidance($deployment) {
             <li>Compatible with all ERC20 wallets and exchanges</li>
         </ul>
     </div>
-    
+
     <div class="warning-box">
-        <strong>Important:</strong> Basic ERC20 tokens have no built-in scarcity mechanisms. 
+        <strong>Important:</strong> Basic ERC20 tokens have no built-in scarcity mechanisms.
         Consider implementing tokenomics through external smart contracts or manual token burns.
     </div>';
 }
@@ -464,10 +464,10 @@ function getBasicERC20Guidance($deployment) {
  */
 function getReflectionTokenGuidance($deployment) {
     $reflectionFee = $deployment['form_options']['reflection_fee'] ?? 200; // Default 2%
-    
+
     return '
     <p>You have deployed a <strong>Reflection Token</strong> with automatic rewards for holders.</p>
-    
+
     <div class="info-box">
         <h3>How Reflection Works:</h3>
         <ul>
@@ -477,9 +477,9 @@ function getReflectionTokenGuidance($deployment) {
             <li>No claiming required - tokens appear automatically in wallets</li>
         </ul>
     </div>
-    
+
     <div class="warning-box">
-        <strong>Marketing Tip:</strong> Emphasize the passive income aspect in your marketing. 
+        <strong>Marketing Tip:</strong> Emphasize the passive income aspect in your marketing.
         Holders literally get rewarded for holding your token!
     </div>';
 }
@@ -501,18 +501,18 @@ function generateChainSpecificGuidance($deployment, $chainType) {
 function getEVMChainGuidance($deployment) {
     $chainName = $deployment['chain_name'];
     $dexInfo = getChainDEXInfo($deployment['chain_id']);
-    
+
     return '
     <div class="section">
         <h2>🔗 ' . htmlspecialchars($chainName) . ' Chain Guide</h2>
-        
+
         <h3>Recommended DEXs for ' . htmlspecialchars($chainName) . ':</h3>
         <ul>
             ' . implode('', array_map(function($dex) {
                 return '<li><strong>' . $dex['name'] . '</strong> - ' . $dex['description'] . '</li>';
             }, $dexInfo['dexs'])) . '
         </ul>
-        
+
         <div class="info-box">
             <h3>Creating Liquidity Pools:</h3>
             <ol class="step-list">
@@ -524,29 +524,29 @@ function getEVMChainGuidance($deployment) {
                 <li>Confirm the transaction</li>
             </ol>
         </div>
-        
+
         <div class="warning-box">
-            <strong>Liquidity Locking Recommended:</strong> Consider locking your liquidity tokens 
+            <strong>Liquidity Locking Recommended:</strong> Consider locking your liquidity tokens
             using platforms like ' . $dexInfo['lock_platform'] . ' to build investor confidence.
         </div>
     </div>';
 }
 
 /**
- * Solana chain guidance  
+ * Solana chain guidance
  */
 function getSolanaChainGuidance($deployment) {
     return '
     <div class="section">
         <h2>⚡ Solana Chain Guide</h2>
-        
+
         <h3>Recommended DEXs for Solana:</h3>
         <ul>
             <li><strong>Raydium</strong> - Leading Solana DEX with AMM and liquidity farming</li>
             <li><strong>Orca</strong> - User-friendly DEX with concentrated liquidity</li>
             <li><strong>Jupiter</strong> - Aggregator that finds best prices across DEXs</li>
         </ul>
-        
+
         <div class="info-box">
             <h3>Creating Liquidity on Raydium:</h3>
             <ol class="step-list">
@@ -557,9 +557,9 @@ function getSolanaChainGuidance($deployment) {
                 <li>Confirm the transaction (low fees on Solana!)</li>
             </ol>
         </div>
-        
+
         <div class="warning-box">
-            <strong>Solana Advantage:</strong> Transaction fees are extremely low (~$0.001), 
+            <strong>Solana Advantage:</strong> Transaction fees are extremely low (~$0.001),
             making it cost-effective to create and manage liquidity pools.
         </div>
     </div>';
@@ -572,7 +572,7 @@ function generateNextStepsSection($deployment, $chainType) {
     return '
     <div class="section">
         <h2>🚀 Next Steps to Success</h2>
-        
+
         <div class="info-box">
             <h3>Your 30-Day Launch Plan:</h3>
             <ol class="step-list">
@@ -582,7 +582,7 @@ function generateNextStepsSection($deployment, $chainType) {
                 <li><strong>Week 4:</strong> Launch marketing campaign and partnerships</li>
             </ol>
         </div>
-        
+
         <h3>Immediate Actions (Next 24 Hours):</h3>
         <ul>
             <li>✅ Add your token to your wallet</li>
@@ -591,9 +591,9 @@ function generateNextStepsSection($deployment, $chainType) {
             <li>📱 Set up Telegram and Twitter accounts</li>
             <li>🌐 Create a simple website with tokenomics</li>
         </ul>
-        
+
         <div class="warning-box">
-            <strong>Critical:</strong> Do NOT promote your token until you have locked liquidity. 
+            <strong>Critical:</strong> Do NOT promote your token until you have locked liquidity.
             Investors will check this first!
         </div>
     </div>';
@@ -604,18 +604,18 @@ function generateNextStepsSection($deployment, $chainType) {
  */
 function generateToolsAndResources($deployment, $chainType) {
     $tools = getRecommendedTools($chainType);
-    
+
     return '
     <div class="section">
         <h2>🛠️ Recommended Tools & Resources</h2>
-        
+
         <h3>Free & Trustworthy Platforms:</h3>
         <ul>
             ' . implode('', array_map(function($tool) {
                 return '<li><strong>' . $tool['name'] . '</strong> - ' . $tool['description'] . '</li>';
             }, $tools)) . '
         </ul>
-        
+
         <div class="info-box">
             <h3>Marketing Essentials:</h3>
             <ul>
@@ -625,9 +625,9 @@ function generateToolsAndResources($deployment, $chainType) {
                 <li><strong>Token Sniffer</strong> - Security audit display</li>
             </ul>
         </div>
-        
+
         <div class="warning-box">
-            <strong>Security Note:</strong> Only use the official websites of these platforms. 
+            <strong>Security Note:</strong> Only use the official websites of these platforms.
             Beware of fake sites that might steal your tokens!
         </div>
     </div>';
@@ -640,7 +640,7 @@ function generateSecurityGuidance($deployment) {
     return '
     <div class="section">
         <h2>🔐 Security & Best Practices</h2>
-        
+
         <div class="warning-box">
             <h3>⚠️ Critical Security Reminders:</h3>
             <ul>
@@ -650,7 +650,7 @@ function generateSecurityGuidance($deployment) {
                 <li><strong>Be cautious of impersonators</strong> - scammers target new projects</li>
             </ul>
         </div>
-        
+
         <h3>Building Investor Confidence:</h3>
         <ul>
             <li>🔒 Lock liquidity for extended periods (6+ months)</li>
@@ -659,9 +659,9 @@ function generateSecurityGuidance($deployment) {
             <li>🤝 Be transparent about team and project goals</li>
             <li>📊 Regular community updates and progress reports</li>
         </ul>
-        
+
         <div class="success-box">
-            <strong>Remember:</strong> Your token\'s success depends on community trust. 
+            <strong>Remember:</strong> Your token\'s success depends on community trust.
             Transparency and security build lasting value!
         </div>
     </div>';
@@ -678,7 +678,7 @@ function generatePersonalizationFooter($deployment) {
         'generation_time' => time(),
         'user_wallet' => $deployment['user_wallet']
     ];
-    
+
     return '
     <div class="footer">
         <div class="personalization">
@@ -688,7 +688,7 @@ function generatePersonalizationFooter($deployment) {
             Generated: ' . date('Y-m-d H:i:s T') . '<br>
             Guide ID: ' . hash('sha256', json_encode($personalData)) . '
         </div>
-        
+
         <p><strong>Coin Crafter Pro</strong> - Professional Token Creation Platform</p>
         <p>This guide contains specific information for your token deployment and should not be shared.</p>
     </div>';
@@ -750,7 +750,7 @@ function getChainDEXInfo($chainId) {
             ]
         ]
     ];
-    
+
     return $dexInfo[$chainId] ?? $dexInfo['ethereum'];
 }
 
@@ -781,7 +781,7 @@ function getRecommendedTools($chainType) {
 function getSPLTokenGuidance($deployment) {
     return '
     <p>You have deployed an <strong>SPL Token</strong> on Solana - the fastest and cheapest blockchain for tokens.</p>
-    
+
     <div class="info-box">
         <h3>SPL Token Advantages:</h3>
         <ul>
@@ -799,7 +799,7 @@ function getSPLTokenGuidance($deployment) {
 function getToken2022Guidance($deployment) {
     return '
     <p>You have deployed a <strong>Token-2022</strong> - Solana\'s advanced token standard with enhanced features.</p>
-    
+
     <div class="info-box">
         <h3>Token-2022 Features:</h3>
         <ul>
@@ -817,7 +817,7 @@ function getToken2022Guidance($deployment) {
 function getGenericTokenGuidance($deployment) {
     return '
     <p>You have successfully deployed your custom token with advanced features.</p>
-    
+
     <div class="info-box">
         <p>This training guide covers the essential steps to launch and grow your token project successfully.</p>
     </div>';
@@ -829,10 +829,10 @@ function getGenericTokenGuidance($deployment) {
 function getSafeMoonGuidance($deployment) {
     $buyTax = $deployment['form_options']['buy_tax'] ?? 500; // Default 5%
     $sellTax = $deployment['form_options']['sell_tax'] ?? 500;
-    
+
     return '
     <p>You have deployed a <strong>SafeMoon-style Token</strong> with buy/sell taxes and reflection rewards.</p>
-    
+
     <div class="info-box">
         <h3>Your Tax Configuration:</h3>
         <ul>
@@ -849,7 +849,7 @@ function getSafeMoonGuidance($deployment) {
 function getGovernanceGuidance($deployment) {
     return '
     <p>You have deployed a <strong>Governance Token</strong> that enables decentralized decision-making.</p>
-    
+
     <div class="info-box">
         <h3>Governance Features:</h3>
         <ul>

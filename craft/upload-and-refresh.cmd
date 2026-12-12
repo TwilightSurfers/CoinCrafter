@@ -86,7 +86,6 @@ tar -czf - ^
     --exclude="config.docker.php" ^
     --exclude="docker" ^
     --exclude="docker-compose.yml" ^
-    --exclude="composer.lock" ^
     --exclude=".env*" ^
     --exclude="*.sql" ^
     --exclude=".git" ^
@@ -106,7 +105,7 @@ tar -czf - ^
     --exclude="*.swp" ^
     --exclude="*.swo" ^
     --exclude="*~" ^
-    . | ssh -p %SSH_PORT% -i "%SSH_KEY%" -o IdentitiesOnly=yes -o PreferredAuthentications=publickey -o PasswordAuthentication=no %SSH_USER%@%SSH_HOST% "cd %REMOTE_PATH% && tar -xzf - --exclude=config.php --exclude=db-config.php --exclude=storage/.encryption_key --exclude=.installed && chmod -R 775 storage && wp --path=~/www/coincrafterpro.com/public_html sg purge && echo '==^> Site refreshed at https://coincrafterpro.com/craft/'"
+    . | ssh -p %SSH_PORT% -i "%SSH_KEY%" -o IdentitiesOnly=yes -o PreferredAuthentications=publickey -o PasswordAuthentication=no %SSH_USER%@%SSH_HOST% "cd %REMOTE_PATH% && tar -xzf - --exclude=config.php --exclude=db-config.php --exclude=storage/.encryption_key --exclude=.installed && chmod -R 775 storage && (wp --path=~/www/coincrafterpro.com/public_html sg purge || true) && echo '==^> Site refreshed at https://coincrafterpro.com/craft/'"
 
 SET "DEPLOY_EXIT=%ERRORLEVEL%"
 POPD

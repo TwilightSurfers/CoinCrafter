@@ -2,14 +2,14 @@ $(document).ready(function() {
     let selectedRow = null;
     let selectedId = null;
     let dataTable = null;
-    
+
     // Initialize Tabulator
     function initializeDataTable() {
         if (dataTable) {
             dataTable.destroy();
             dataTable = null;
         }
-        
+
         if (typeof hasData !== 'undefined' && hasData && typeof tableHeaders !== 'undefined' && tableHeaders.length > 0) {
             try {
                 // Generate columns dynamically from PHP headers
@@ -35,7 +35,7 @@ $(document).ready(function() {
                         }
                         const stringValue = String(value);
                         if (stringValue.length > 100) {
-                            return '<span title="' + stringValue.replace(/"/g, '&quot;') + '">' + 
+                            return '<span title="' + stringValue.replace(/"/g, '&quot;') + '">' +
                                    stringValue.substring(0, 100) + '...</span>';
                         }
                         return stringValue;
@@ -102,7 +102,7 @@ $(document).ready(function() {
                 });
 
                 console.log('Tabulator initialized successfully with', tableData.length, 'rows');
-                
+
             } catch (error) {
                 console.error('Tabulator initialization failed:', error);
                 showNoDataMessage();
@@ -118,14 +118,14 @@ $(document).ready(function() {
         if (selectedRow && selectedRow !== row) {
             selectedRow.deselect();
         }
-        
+
         selectedRow = row;
         selectedId = row.getData().id;
-        
+
         row.select();
-        
+
         $('#editBtn, #deleteBtn').prop('disabled', false).addClass('show');
-        
+
         console.log('Selected row with ID:', selectedId);
     }
 
@@ -149,7 +149,7 @@ $(document).ready(function() {
             </div>
         `);
     }
-    
+
     // Initialize on page load
     initializeDataTable();
 
@@ -165,7 +165,7 @@ $(document).ready(function() {
             alert('Please select a record to edit.');
             return;
         }
-        
+
         const table = $('#tableSelect').val();
         $('#editId').val(selectedId);
 
@@ -181,19 +181,19 @@ $(document).ready(function() {
                 let html = '<div class="row">';
                 for (let key in data) {
                     if (key !== 'id' && key.indexOf('created_at') === -1 && key.indexOf('updated_at') === -1) {
-                        const isTextArea = (typeof data[key] === 'string' && data[key].length > 100) || 
+                        const isTextArea = (typeof data[key] === 'string' && data[key].length > 100) ||
                                           key.includes('json') || key.includes('text') || key.includes('description') ||
                                           key.includes('context') || key.includes('details') || key.includes('form_options') ||
                                           key.includes('training_guide');
-                        
+
                         const value = data[key] || '';
-                        
+
                         html += `
                             <div class="col-md-6 mb-3">
                                 <label for="edit_${key}" class="form-label">
                                     <i class="fas fa-${getFieldIcon(key)}"></i> ${key}
                                 </label>
-                                ${isTextArea ? 
+                                ${isTextArea ?
                                     `<textarea class="form-control" name="fields[${key}]" id="edit_${key}" rows="4" style="font-family: 'Courier New', monospace; font-size: 0.85rem;">${value}</textarea>` :
                                     `<input type="${getInputType(key)}" class="form-control" name="fields[${key}]" id="edit_${key}" value="${value}">`
                                 }
@@ -218,13 +218,13 @@ $(document).ready(function() {
             alert('Please select a record to delete.');
             return;
         }
-        
+
         $('#deleteId').val(selectedId);
-        
+
         if (selectedRow) {
             const rowData = selectedRow.getData();
             const displayData = [];
-            
+
             let count = 0;
             for (let key in rowData) {
                 if (key !== 'id' && count < 3) {
@@ -232,10 +232,10 @@ $(document).ready(function() {
                     count++;
                 }
             }
-            
+
             $('#deleteRecordInfo').html('<strong>Record ID:</strong> ' + selectedId + '<br><small class="text-muted">First few fields: ' + displayData.join(', ') + '...</small>');
         }
-        
+
         $('#deleteModal').modal('show');
     });
 
@@ -244,7 +244,7 @@ $(document).ready(function() {
         const form = $(this);
         const requiredFields = form.find('[required]');
         let valid = true;
-        
+
         requiredFields.each(function() {
             if (!$(this).val().trim()) {
                 $(this).addClass('is-invalid');
@@ -253,7 +253,7 @@ $(document).ready(function() {
                 $(this).removeClass('is-invalid');
             }
         });
-        
+
         if (!valid) {
             e.preventDefault();
             alert('Please fill in all required fields.');
@@ -264,7 +264,7 @@ $(document).ready(function() {
     $(document).on('input change', '.form-control', function() {
         $(this).removeClass('is-invalid');
     });
-    
+
     // Helper functions for better field display
     function getFieldIcon(fieldName) {
         const iconMap = {
@@ -282,7 +282,7 @@ $(document).ready(function() {
             'code': 'code',
             'data': 'file-code'
         };
-        
+
         for (let key in iconMap) {
             if (fieldName.toLowerCase().includes(key)) {
                 return iconMap[key];
@@ -290,7 +290,7 @@ $(document).ready(function() {
         }
         return 'edit';
     }
-    
+
     function getInputType(fieldName) {
         if (fieldName.includes('email')) return 'email';
         if (fieldName.includes('password')) return 'password';
@@ -298,7 +298,7 @@ $(document).ready(function() {
         if (fieldName.includes('date')) return 'date';
         return 'text';
     }
-    
+
     function getFieldHint(fieldName) {
         const hintMap = {
             'email': 'Valid email address required',
@@ -309,7 +309,7 @@ $(document).ready(function() {
             'hash': 'Transaction or contract hash',
             'key': 'Unique identifier'
         };
-        
+
         for (let key in hintMap) {
             if (fieldName.toLowerCase().includes(key)) {
                 return hintMap[key];

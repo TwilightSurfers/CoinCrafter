@@ -64,23 +64,23 @@ while ($row = $stmt->fetch()) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && CSRFProtection::validateToken($_POST['csrf_token'] ?? '')) {
     // Validate wallet addresses before processing
     $walletErrors = [];
-    
+
     if (!empty($_POST['fees_wallet_evm']) && !validateEVMAddress($_POST['fees_wallet_evm'])) {
         $walletErrors[] = 'EVM Fees Wallet address is invalid. Must be a valid 0x... address.';
     }
-    
+
     if (!empty($_POST['donation_wallet_evm']) && !validateEVMAddress($_POST['donation_wallet_evm'])) {
         $walletErrors[] = 'EVM Donation Wallet address is invalid. Must be a valid 0x... address.';
     }
-    
+
     if (!empty($_POST['fees_wallet_solana']) && !validateSolanaAddress($_POST['fees_wallet_solana'])) {
         $walletErrors[] = 'Solana Fees Wallet address is invalid. Must be a valid base58 address.';
     }
-    
+
     if (!empty($_POST['donation_wallet_solana']) && !validateSolanaAddress($_POST['donation_wallet_solana'])) {
         $walletErrors[] = 'Solana Donation Wallet address is invalid. Must be a valid base58 address.';
     }
-    
+
     if (!empty($walletErrors)) {
         $errors = array_merge($errors, $walletErrors);
     } else {
@@ -212,7 +212,7 @@ $systemStatus = [
                                             <i class="fas fa-chart-line"></i> CoinGecko API Key
                                             <span class="badge bg-secondary ms-1">Price Feeds</span>
                                         </label>
-                                        <input type="password" class="form-control" id="coingecko_api_key" name="coingecko_api_key" 
+                                        <input type="password" class="form-control" id="coingecko_api_key" name="coingecko_api_key"
                                                value="<?php echo htmlspecialchars($currentSettings['coingecko_api_key'] ?? ''); ?>"
                                                placeholder="Enter CoinGecko API key">
                                         <div class="form-text">
@@ -279,7 +279,7 @@ $systemStatus = [
                                             <label for="smtp_port" class="form-label">
                                                 <i class="fas fa-plug"></i> Port
                                             </label>
-                                            <input type="number" class="form-control" id="smtp_port" name="smtp_port" 
+                                            <input type="number" class="form-control" id="smtp_port" name="smtp_port"
                                                    value="<?php echo htmlspecialchars($currentSettings['smtp_port'] ?? '587'); ?>"
                                                    placeholder="587">
                                         </div>
@@ -321,7 +321,7 @@ $systemStatus = [
                                 </div>
                                 <div class="card-body">
                                     <h6 class="text-muted"><i class="fab fa-ethereum me-1"></i> EVM Chains (BASE, ETH, BNB, POLY, AVAX)</h6>
-                                    
+
                                     <div class="mb-3">
                                         <label for="fees_wallet_evm_label" class="form-label">
                                             <i class="fas fa-tag"></i> Nickname (EVM Fees Wallet)
@@ -484,7 +484,7 @@ $systemStatus = [
 
                                     <div class="small text-muted">
                                         <p><i class="fas fa-clock"></i> <strong>Last Updated:</strong><br>
-                                        <?php 
+                                        <?php
                                         $stmt = $pdo->prepare("SELECT MAX(updated_at) as last_update FROM secure_settings");
                                         $stmt->execute();
                                         $lastUpdate = $stmt->fetch()['last_update'];
@@ -551,10 +551,10 @@ $systemStatus = [
     </div>
 
     <?php include 'templates/footer.php'; ?>
-    
+
     <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.11.8/dist/umd/popper.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/js/bootstrap.min.js" integrity="sha384-89aa4glufciPv46aKltztWQEmk+Tu9W2RhzXr6VcnUUEub7F8+06RcL2RYLCOHUq" crossorigin="anonymous"></script>
-    
+
     <script>
         // Form validation
         (function() {
@@ -581,11 +581,11 @@ $systemStatus = [
         function testEmailSettings() {
     const button = document.querySelector('button[onclick="testEmailSettings()"]');
     const originalText = button.innerHTML;
-    
+
     // Show loading state
     button.disabled = true;
     button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Sending Test Email...';
-    
+
     // Send AJAX request
     fetch('test-email.php', {
         method: 'POST',
@@ -598,7 +598,7 @@ $systemStatus = [
         // Reset button
         button.disabled = false;
         button.innerHTML = originalText;
-        
+
         if (data.success) {
             // Show success message
             showAlert('success', 'Email Test Successful!', data.message);
@@ -611,7 +611,7 @@ $systemStatus = [
         // Reset button
         button.disabled = false;
         button.innerHTML = originalText;
-        
+
         console.error('Email test error:', error);
         showAlert('danger', 'Email Test Error', 'Failed to connect to email test service.');
     });
@@ -623,11 +623,11 @@ function showAlert(type, title, message) {
     const alert = document.createElement('div');
     alert.className = `alert alert-${type} alert-dismissible fade show`;
     alert.innerHTML = `
-        <i class="fas fa-${type === 'success' ? 'check-circle' : 'exclamation-triangle'}"></i> 
+        <i class="fas fa-${type === 'success' ? 'check-circle' : 'exclamation-triangle'}"></i>
         <strong>${title}:</strong> ${message}
         <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
     `;
-    
+
     // Insert after the page title but before existing alerts
     const existingAlert = alertContainer.querySelector('.alert');
     if (existingAlert) {
@@ -636,7 +636,7 @@ function showAlert(type, title, message) {
         const pageTitle = alertContainer.querySelector('h1').parentElement;
         pageTitle.insertAdjacentElement('afterend', alert);
     }
-    
+
     // Auto-remove success alerts after 5 seconds
     if (type === 'success') {
         setTimeout(() => {
@@ -650,11 +650,11 @@ function showAlert(type, title, message) {
        function validateWallets() {
     const button = document.querySelector('button[onclick="validateWallets()"]');
     const originalText = button.innerHTML;
-    
+
     // Show loading state
     button.disabled = true;
     button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Validating Wallets...';
-    
+
     // Send AJAX request
     fetch('validate-wallets.php', {
         method: 'POST',
@@ -667,7 +667,7 @@ function showAlert(type, title, message) {
         // Reset button
         button.disabled = false;
         button.innerHTML = originalText;
-        
+
         if (data.success) {
             // Show detailed wallet validation modal
             showWalletValidationModal(data);
@@ -680,7 +680,7 @@ function showAlert(type, title, message) {
         // Reset button
         button.disabled = false;
         button.innerHTML = originalText;
-        
+
         console.error('Wallet validation error:', error);
         showAlert('danger', 'Wallet Validation Error', 'Failed to connect to wallet validation service.');
     });
@@ -703,7 +703,7 @@ function showWalletValidationModal(data) {
                         <div class="alert alert-${data.overall_status} mb-4">
                             <strong>Summary:</strong> ${data.overall_message}
                         </div>
-                        
+
                         <div class="row mb-4">
                             <div class="col-md-3 text-center">
                                 <div class="card border-success">
@@ -738,7 +738,7 @@ function showWalletValidationModal(data) {
                                 </div>
                             </div>
                         </div>
-                        
+
                         <h6>Wallet Details:</h6>
                         <div class="list-group">
                             ${Object.entries(data.wallets).map(([name, wallet]) => `
@@ -753,7 +753,7 @@ function showWalletValidationModal(data) {
                                 </div>
                             `).join('')}
                         </div>
-                        
+
                         <div class="mt-4">
                             <h6>📋 Recommendations:</h6>
                             <ul class="list-unstyled">
@@ -773,18 +773,18 @@ function showWalletValidationModal(data) {
             </div>
         </div>
     `;
-    
+
     // Remove existing modal if present
     const existingModal = document.getElementById('walletValidationModal');
     if (existingModal) {
         existingModal.remove();
     }
-    
+
     // Add modal to page and show it
     document.body.insertAdjacentHTML('beforeend', modalHtml);
     const modal = new bootstrap.Modal(document.getElementById('walletValidationModal'));
     modal.show();
-    
+
     // Clean up modal after it's hidden
     document.getElementById('walletValidationModal').addEventListener('hidden.bs.modal', function() {
         this.remove();
@@ -815,15 +815,15 @@ function showWalletValidationModal(data) {
         document.getElementById('fees_wallet_evm').addEventListener('input', function() {
             validateEVMAddress(this);
         });
-        
+
         document.getElementById('donation_wallet_evm').addEventListener('input', function() {
             validateEVMAddress(this);
         });
-        
+
         document.getElementById('fees_wallet_solana').addEventListener('input', function() {
             validateSolanaAddress(this);
         });
-        
+
         document.getElementById('donation_wallet_solana').addEventListener('input', function() {
             validateSolanaAddress(this);
         });

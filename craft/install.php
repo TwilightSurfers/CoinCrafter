@@ -34,13 +34,13 @@ function seedEssentialData($pdo) {
             ['AVAX', 'Avalanche', 'https://api.avax.network/ext/bc/C/rpc', 'https://snowtrace.io', '0xa86a', 'AVAX'],
             ['SOL', 'Solana', 'https://api.mainnet-beta.solana.com', 'https://solscan.io', 'SOL', 'SOL']
         ];
-        
+
         $stmt = $pdo->prepare("INSERT IGNORE INTO chains (id, name, rpc_url, explorer_url, chain_id_hex, native_token) VALUES (?, ?, ?, ?, ?, ?)");
         foreach ($chains as $chain) {
             $stmt->execute($chain);
         }
     }
-    
+
     // Seed basic tiers if none exist
     $stmt = $pdo->prepare("SELECT COUNT(*) as count FROM tiers");
     $stmt->execute();
@@ -50,13 +50,13 @@ function seedEssentialData($pdo) {
             ['ADVANCED', 'Advanced', 'Enhanced features for growing projects', 15.00],
             ['PREMIUM', 'Premium', 'Full-featured with advanced tokenomics', 32.00]
         ];
-        
+
         $stmt = $pdo->prepare("INSERT IGNORE INTO tiers (id, name, description, platform_fee_usd) VALUES (?, ?, ?, ?)");
         foreach ($tiers as $tier) {
             $stmt->execute($tier);
         }
     }
-    
+
     // Seed basic contract templates if none exist
     $stmt = $pdo->prepare("SELECT COUNT(*) as count FROM contract_templates");
     $stmt->execute();
@@ -65,7 +65,7 @@ function seedEssentialData($pdo) {
             ['BASIC_ERC20', 'Basic ERC20 Token', 'Standard ERC20 with mint/burn capabilities', 'OpenZeppelin', '2023-05-01', 'https://openzeppelin.com/security-audits/'],
             ['BASIC_REFLECTION', 'Basic Reflection Token', 'Token with holder rewards through reflections', 'CertiK', '2024-02-15', 'https://certik.com/projects/safemoon']
         ];
-        
+
         $stmt = $pdo->prepare("INSERT IGNORE INTO contract_templates (id, name, description, audit_firm, audit_date, audit_report_url) VALUES (?, ?, ?, ?, ?, ?)");
         foreach ($templates as $template) {
             $stmt->execute($template);
@@ -125,13 +125,13 @@ try {
 
             seedEssentialData($pdo);
             $success = 'Database tables created/verified successfully. Essential data added where missing.';
-            
+
         } elseif ($step === '2') {
             // Check if admin users already exist
             $stmt = $pdo->prepare("SELECT COUNT(*) as count FROM admin_users");
             $stmt->execute();
             $adminCount = $stmt->fetch()['count'];
-            
+
             if ($adminCount > 0) {
                 $errors[] = 'Admin users already exist (' . $adminCount . ' found). If you need to create additional admins, use the admin panel after installation.';
             } else {
@@ -172,7 +172,7 @@ try {
                             INSERT INTO admin_users (username, password_hash, email, role, created_at)
                             VALUES (?, ?, ?, 'SUPER_ADMIN', NOW())
                         ");
-                        
+
                         if ($stmt->execute([$username, $passwordHash, $encryptedEmail])) {
                             $success = 'Admin account created successfully for username: ' . htmlspecialchars($username);
                         } else {
@@ -181,7 +181,7 @@ try {
                     }
                 }
             }
-            
+
         } elseif ($step === '3') {
             $security = new SecurityManager();
             $apiKeys = [
@@ -239,7 +239,7 @@ if (!isset($_SESSION['csrf_token'])) {
 <body>
     <div class="container mt-5">
         <h1 class="mb-4">Coin Crafter Pro - Installation</h1>
-        
+
         <div class="alert alert-info">
             <strong>Safe Installation:</strong> This installer preserves existing data and only adds missing tables/records.
         </div>
@@ -291,7 +291,7 @@ if (!isset($_SESSION['csrf_token'])) {
             <form method="POST">
                 <h3>Step 3: Configure Settings (Optional)</h3>
                 <p><em>All fields are optional and can be configured later in the admin panel.</em></p>
-                
+
                 <h5>API Keys (Optional)</h5>
                 <div class="mb-3">
                     <label for="coingecko_api_key" class="form-label">CoinGecko API Key (Optional)</label>
@@ -305,7 +305,7 @@ if (!isset($_SESSION['csrf_token'])) {
                     <label for="solana_rpc_key" class="form-label">Solana RPC Key (Optional)</label>
                     <input type="text" class="form-control" id="solana_rpc_key" name="solana_rpc_key">
                 </div>
-                
+
                 <h5>Email Settings (Optional)</h5>
                 <p class="text-muted">Required only for admin email reports and error notifications.</p>
                 <div class="mb-3">

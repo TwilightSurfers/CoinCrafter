@@ -65,7 +65,7 @@ try {
                     ]
                 ]);
                 $response = @file_get_contents($url, false, $context);
-                
+
                 if ($response === false) {
                     error_log("Infura API call failed for chain $chainId: " . error_get_last()['message'], 3, '../storage/logs/error.log');
                     // Fallback: Fetch last known gas price from database
@@ -98,7 +98,7 @@ try {
                 ]
             ]);
             $response = @file_get_contents($url, false, $context);
-            
+
             if ($response === false) {
                 error_log("CoinGecko API call failed for chain $chainId: " . error_get_last()['message'], 3, '../storage/logs/error.log');
                 // Fallback: Fetch last known price from database

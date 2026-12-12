@@ -45,10 +45,10 @@ try {
     // Load SMTP settings from database
     $security = new SecurityManager();
     $settings = [];
-    
+
     $stmt = $pdo->prepare("SELECT setting_key, setting_value FROM secure_settings WHERE setting_key IN ('smtp_host', 'smtp_username', 'smtp_password', 'smtp_port', 'admin_email')");
     $stmt->execute();
-    
+
     while ($row = $stmt->fetch()) {
         try {
             $settings[$row['setting_key']] = $security->decryptData($row['setting_value']);
@@ -61,16 +61,16 @@ try {
     // Validate required settings
     $requiredSettings = ['smtp_host', 'smtp_username', 'smtp_password', 'smtp_port'];
     $missingSettings = [];
-    
+
     foreach ($requiredSettings as $setting) {
         if (!isset($settings[$setting]) || empty($settings[$setting])) {
             $missingSettings[] = $setting;
         }
     }
-    
+
     if (!empty($missingSettings)) {
         echo json_encode([
-            'success' => false, 
+            'success' => false,
             'message' => 'Missing required SMTP settings: ' . implode(', ', $missingSettings)
         ]);
         exit;
@@ -78,10 +78,10 @@ try {
 
     // Get test email recipient (use admin_email if set, otherwise smtp_username)
     $testRecipient = $settings['admin_email'] ?? $settings['smtp_username'];
-    
+
     if (empty($testRecipient)) {
         echo json_encode([
-            'success' => false, 
+            'success' => false,
             'message' => 'No recipient email configured. Please set admin_email in settings.'
         ]);
         exit;
@@ -89,7 +89,7 @@ try {
 
     // Set execution timeout to prevent infinite loops
     set_time_limit(30); // Maximum 30 seconds execution
-    
+
     // Create PHPMailer instance
     $mail = new PHPMailer(true);
 
@@ -99,7 +99,7 @@ try {
     $mail->SMTPAuth   = true;
     $mail->Username   = $settings['smtp_username'];
     $mail->Password   = $settings['smtp_password'];
-    
+
     // SiteGround and most hosting providers use SSL on port 465, STARTTLS on port 587
     $port = (int)$settings['smtp_port'];
     if ($port == 465) {
@@ -111,11 +111,11 @@ try {
         $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS;
     }
     $mail->Port = $port;
-    
+
     // Critical timeout settings to prevent hanging
     $mail->Timeout = 10;           // Connection timeout (10 seconds)
     $mail->SMTPKeepAlive = false;  // Close connection after sending
-    
+
     // SMTP options for better compatibility (especially SiteGround)
     $mail->SMTPOptions = array(
         'ssl' => array(
@@ -133,7 +133,7 @@ try {
 
     // Enable verbose debug output for troubleshooting (optional)
     // $mail->SMTPDebug = SMTP::DEBUG_SERVER;
-    
+
     // Additional SiteGround compatibility settings
     $mail->SMTPAutoTLS = false;    // Disable automatic TLS
     $mail->Debugoutput = 'error_log'; // Send debug to error log if enabled
@@ -146,10 +146,10 @@ try {
     // Content
     $mail->isHTML(true);
     $mail->Subject = 'Coin Crafter Pro - SMTP Test Email';
-    
+
     $testTime = date('Y-m-d H:i:s');
     $serverInfo = $_SERVER['SERVER_NAME'] ?? 'Unknown Server';
-    
+
     $mail->Body = "
     <html>
     <head>
@@ -170,7 +170,7 @@ try {
             </div>
             <div class='content'>
                 <h2 class='success'>✅ Your email settings are working correctly!</h2>
-                
+
                 <div class='info'>
                     <h3>Test Details:</h3>
                     <ul>
@@ -182,7 +182,7 @@ try {
                         <li><strong>To:</strong> {$testRecipient}</li>
                     </ul>
                 </div>
-                
+
                 <p>This test email confirms that:</p>
                 <ul>
                     <li>✅ SMTP connection is working</li>
@@ -190,7 +190,7 @@ try {
                     <li>✅ Email delivery is functional</li>
                     <li>✅ Settings are properly encrypted/decrypted</li>
                 </ul>
-                
+
                 <p>You can now receive admin notifications and system alerts.</p>
             </div>
             <div class='footer'>
@@ -212,9 +212,9 @@ try {
 
     // Send the email
     $mail->send();
-    
+
     echo json_encode([
-        'success' => true, 
+        'success' => true,
         'message' => "Test email sent successfully to {$testRecipient}! Check your inbox.",
         'details' => [
             'recipient' => $testRecipient,
@@ -226,10 +226,10 @@ try {
 
 } catch (Exception $e) {
     error_log("Email test failed: " . $e->getMessage());
-    
+
     // Return user-friendly error message
     $errorMessage = $e->getMessage();
-    
+
     // Common SMTP error translations (including timeout issues)
     if (strpos($errorMessage, 'SMTP connect() failed') !== false) {
         $errorMessage = 'Failed to connect to SMTP server. Check host and port settings.';
@@ -244,9 +244,9 @@ try {
     } elseif (strpos($errorMessage, 'Certificate') !== false) {
         $errorMessage = 'SSL certificate verification failed. This is common with shared hosting.';
     }
-    
+
     echo json_encode([
-        'success' => false, 
+        'success' => false,
         'message' => 'Email test failed: ' . $errorMessage,
         'technical_details' => $e->getMessage(),
         'suggestions' => [
@@ -256,18 +256,18 @@ try {
             'Contact hosting provider if issues persist'
         ]
     ]);
-    
+
 } catch (PDOException $e) {
     error_log("Database error in email test: " . $e->getMessage());
     echo json_encode([
-        'success' => false, 
+        'success' => false,
         'message' => 'Database error while loading SMTP settings'
     ]);
-    
+
 } catch (Exception $e) {
     error_log("General error in email test: " . $e->getMessage());
     echo json_encode([
-        'success' => false, 
+        'success' => false,
         'message' => 'Unexpected error occurred during email test'
     ]);
 }

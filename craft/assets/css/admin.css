@@ -222,7 +222,7 @@ h1, h2, h3, h4, h5, h6, .card-title, .navbar-brand {
 
 /* ============================================
    TABLE CONTAINER (Updated for Tabulator)
-   ============================================ */   
+   ============================================ */
 
 /* Custom scrollbar for Tabulator */
 .tabulator .tabulator-tableHolder::-webkit-scrollbar {
@@ -469,29 +469,29 @@ h1, h2, h3, h4, h5, h6, .card-title, .navbar-brand {
     .tabulator {
         font-size: 0.8rem;
     }
-    
+
     .tabulator .tabulator-header .tabulator-col .tabulator-col-content {
         padding: 0.5rem;
     }
-    
+
     .tabulator .tabulator-tableHolder .tabulator-table .tabulator-row .tabulator-cell {
         padding: 0.5rem;
     }
-    
+
     .btn-action {
         font-size: 0.7rem;
         padding: 0.2rem 0.4rem;
         min-width: 50px;
     }
-    
+
     .modal-dialog {
         margin: 0.5rem;
     }
-    
+
     .container-fluid .row > .col-md-6 {
         margin-bottom: 1rem;
     }
-    
+
     .card {
         margin-bottom: 1rem;
     }
@@ -533,7 +533,7 @@ h1, h2, h3, h4, h5, h6, .card-title, .navbar-brand {
     .tabulator .tabulator-tableHolder .tabulator-table .tabulator-row .tabulator-responsive-collapse {
         font-size: 0.8rem;
     }
-    
+
     .tabulator .tabulator-tableHolder .tabulator-table .tabulator-row .tabulator-responsive-collapse-toggle {
         font-size: 0.7rem;
         padding: 0.2rem 0.4rem;

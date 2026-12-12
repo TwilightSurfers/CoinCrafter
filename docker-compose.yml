@@ -20,6 +20,7 @@ services:
       - ./craft/config.docker.php:/var/www/html/craft/config.php:ro
       - craft_vendor:/var/www/html/craft/vendor
       - craft_storage:/var/www/html/craft/storage
+      - ./docker/create-admin.php:/usr/local/bin/create-admin.php:ro
     depends_on:
       db:
         condition: service_healthy

@@ -95,17 +95,17 @@ class CoinCrafterFrontend {
                     <legend class="h5 mb-3">${group}</legend>
                     <div class="row">
                         <div class="col-md-6">`;
-            
+
             groups[group].left.forEach(field => {
                 html += this._renderSingleField(field, prefix);
             });
-            
+
             html += `</div><div class="col-md-6">`;
-            
+
             groups[group].right.forEach(field => {
                 html += this._renderSingleField(field, prefix);
             });
-            
+
             html += `</div></div></fieldset>`;
         }
 
@@ -119,11 +119,11 @@ class CoinCrafterFrontend {
         const id = `${prefix}${field.id}`;
         const name = field.id;
         let html = `<div class="mb-3">`;
-        
+
         const required = field.required ? 'required' : '';
         const tooltipText = this._getTooltipText(field.id);
         const tooltip = tooltipText ? `<span class="ms-1" data-bs-toggle="tooltip" title="${tooltipText}"><i class="fas fa-circle-question"></i></span>` : '';
-        
+
         html += `<label for="${id}" class="form-label">${field.label}${tooltip}</label>`;
 
         switch (field.type) {
@@ -377,7 +377,7 @@ class CoinCrafterFrontend {
         const toastMessageId = `${type}ToastMessage`;
         const toastEl = document.getElementById(toastId);
         const toastMessageEl = document.getElementById(toastMessageId);
-        
+
         if (toastEl && toastMessageEl) {
             toastMessageEl.textContent = message;
             const toast = new bootstrap.Toast(toastEl, { delay: 5000 });
@@ -416,7 +416,7 @@ class CoinCrafterFrontend {
                 if (step) this.showStep(step);
             });
         });
-        
+
         document.getElementById('continueStep4')?.addEventListener('click', () => this.validateAndContinueStep4());
 
         document.getElementById('continueTerms')?.addEventListener('click', () => {
@@ -534,7 +534,7 @@ class CoinCrafterFrontend {
             termsCheck.classList.toggle('is-invalid', !isChecked);
         }
     }
-    
+
     /**
      * Validates the Step 4 form and proceeds if valid.
      */
@@ -638,7 +638,7 @@ class CoinCrafterFrontend {
         set('tokenInitialSupplyAmt', initialSupply.toLocaleString());
         this._updateInfoBar();
     }
-    
+
     /**
      * Connects to MetaMask or Phantom wallet
      */
@@ -667,7 +667,7 @@ class CoinCrafterFrontend {
                 const response = await window.solana.connect();
                 this.walletAddress = response.publicKey.toBase58();
                 // For Solana, the wallet object itself is the signer
-                this.signer = window.solana; 
+                this.signer = window.solana;
             } else {
                 throw new Error('Selected wallet is not compatible with the chosen blockchain.');
             }
@@ -732,7 +732,7 @@ class CoinCrafterFrontend {
             const form = document.getElementById('tokenConfigForm');
             const formData = new FormData(form);
             const configData = Object.fromEntries(formData.entries());
-            
+
             const data = {
                 chain_id: this.selectedChain,
                 tier_id: this.selectedTier.id,
@@ -740,7 +740,7 @@ class CoinCrafterFrontend {
                 donation_percent: document.getElementById('donationPercent').value,
                 form_data: configData
             };
-            
+
             // Pass the necessary data to the deployment manager
             window.CoinCrafterData.deploymentData = data;
             window.deploymentManager.startDeployment();
@@ -820,7 +820,7 @@ class CoinCrafterFrontend {
         stepperItems.forEach(item => {
             const itemStep = parseInt(item.dataset.step);
             const circle = item.querySelector('.step-circle');
-            
+
             // First, reset item to its default state
             item.classList.remove('active', 'completed');
             circle.textContent = itemStep;

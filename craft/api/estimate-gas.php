@@ -48,7 +48,7 @@ function get_coingecko_id_from_token($native_token) {
         'SOL' => 'solana'
         // Add other mappings here as needed
     ];
-    
+
     $upper_token = strtoupper($native_token);
     return $tokenMap[$upper_token] ?? null;
 }
@@ -83,20 +83,20 @@ try {
 
     $input = file_get_contents('php://input');
     $data = json_decode($input, true);
-    
+
     if (json_last_error() !== JSON_ERROR_NONE) {
         throw new Exception('Invalid JSON data', 400);
     }
-    
+
     $csrfToken = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? $data['csrf_token'] ?? '';
     if (!CSRFProtection::validateToken($csrfToken)) {
         throw new Exception('Invalid CSRF token', 403);
     }
-    
+
     $chainId = InputSanitizer::sanitizeString($data['chain_id'] ?? '');
     $tierId = InputSanitizer::sanitizeString($data['tier_id'] ?? '');
     $templateId = InputSanitizer::sanitizeString($data['template_id'] ?? '');
-    
+
     if (empty($chainId) || empty($tierId) || empty($templateId)) {
         throw new Exception('chain_id, tier_id, and template_id are required', 400);
     }
@@ -110,7 +110,7 @@ try {
         throw new Exception("Chain info not found for ID: $chainId", 404);
     }
     $nativeToken = $chainInfo['native_token'];
-    
+
     // *** START FIX ***
     // Derive the CoinGecko ID using our helper function instead of a DB column
     $coingeckoId = get_coingecko_id_from_token($nativeToken);
@@ -157,7 +157,7 @@ try {
     if ($nativeTokenPriceUSD <= 0) {
         throw new Exception("Native token price is zero or invalid for $chainId.", 404);
     }
-    
+
     // Use the fetched or default gas price
     $gasPriceWei = $gasPriceData['gas_price_wei'] ?? 20000000000; // Default 20 Gwei
 
@@ -167,7 +167,7 @@ try {
     if (!$contract) {
         throw new Exception('Contract combination not available', 404);
     }
-    
+
     $stmt = $pdo->prepare("SELECT platform_fee_usd FROM tiers WHERE id = ?");
     $stmt->execute([$tierId]);
     $tier = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -175,16 +175,16 @@ try {
         throw new Exception('Tier not found', 404);
     }
     $platformFeeUSD = floatval($tier['platform_fee_usd']);
-    
+
     $gasEstimate = intval($contract['gas_estimate']);
     $gasCostNative = ($chainId !== 'SOL') ? ($gasEstimate * $gasPriceWei) / 1e18 : $gasEstimate / 1e9; // Note: 'SOL' is an example, use chain_type for better logic
     $gasCostUSD = $gasCostNative * $nativeTokenPriceUSD;
-    
+
     $platformFeeNative = ($nativeTokenPriceUSD > 0) ? $platformFeeUSD / $nativeTokenPriceUSD : 0;
-    
+
     $totalCostUSD = $platformFeeUSD + $gasCostUSD;
     $totalCostNative = $platformFeeNative + $gasCostNative;
-    
+
     echo json_encode([
         'success' => true,
         // *** START FIX ***
@@ -198,12 +198,12 @@ try {
         'native_token' => $nativeToken
         // *** END FIX ***
     ]);
-    
+
 } catch (Exception $e) {
     // Ensure error code is properly set for HTTP response
     $errorCode = $e->getCode() > 0 ? $e->getCode() : 500;
     http_response_code($errorCode);
-    
+
     // Log the error for debugging
     error_log("Gas Estimation API Error: " . $e->getMessage());
 

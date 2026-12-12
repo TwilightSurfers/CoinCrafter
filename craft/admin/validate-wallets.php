@@ -51,11 +51,11 @@ try {
     // Load wallet settings from database
     $security = new SecurityManager();
     $walletSettings = [];
-    
+
     $walletKeys = ['fees_wallet_evm', 'donation_wallet_evm', 'fees_wallet_solana', 'donation_wallet_solana'];
     $stmt = $pdo->prepare("SELECT setting_key, setting_value FROM secure_settings WHERE setting_key IN ('" . implode("','", $walletKeys) . "')");
     $stmt->execute();
-    
+
     while ($row = $stmt->fetch()) {
         try {
             $decryptedValue = $security->decryptData($row['setting_value']);
@@ -214,7 +214,7 @@ try {
     // Determine overall status
     $overallStatus = 'success';
     $overallMessage = "All configured wallets are valid! ({$validCount}/{$totalWallets} configured)";
-    
+
     if ($invalidCount > 0) {
         $overallStatus = 'danger';
         $overallMessage = "Found {$invalidCount} invalid wallet address(es). Please check and correct.";
@@ -258,7 +258,7 @@ try {
         'success' => false,
         'message' => 'Database error while loading wallet settings'
     ]);
-    
+
 } catch (Exception $e) {
     error_log("General error in wallet validation: " . $e->getMessage());
     echo json_encode([
