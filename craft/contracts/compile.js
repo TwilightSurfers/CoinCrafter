@@ -24,7 +24,6 @@ const BIN_DIR      = path.join(__dirname, 'evm', 'bytecode');
 const CONTRACT_MAP = [
     // ── Basic / Advanced ─────────────────────────────────────────────────────
     { sol: 'BasicERC20.sol',          contractName: 'BasicERC20',          prefix: 'EVM_Basic_Basic_ERC20' },
-    { sol: 'BasicERC20.sol',          contractName: 'BasicERC20',          prefix: 'EVM_Advanced_Basic_ERC20' },
     { sol: 'BasicReflection.sol',     contractName: 'BasicReflection',     prefix: 'EVM_Basic_Basic_Reflection' },
     { sol: 'BasicReflection.sol',     contractName: 'BasicReflection',     prefix: 'EVM_Advanced_Basic_Reflection' },
     // ── Premium ───────────────────────────────────────────────────────────────

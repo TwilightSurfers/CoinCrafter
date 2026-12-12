@@ -200,19 +200,6 @@
       "column": "right"
     },
     {
-      "id": "owner_wallet",
-      "label": "Owner Wallet",
-      "label_for": "owner_wallet",
-      "type": "text",
-      "required": true,
-      "pattern": "^0x[a-fA-F0-9]{40}$",
-      "placeholder": "e.g., 0x...",
-      "tooltip": "The address that will own and control this contract. This is typically your connected wallet address.",
-      "error_message": "Enter a valid Ethereum address (0x followed by 40 hexadecimal characters).",
-      "group": "Wallet Settings",
-      "column": "left"
-    },
-    {
       "id": "marketing_wallet",
       "label": "Marketing Wallet (Optional)",
       "label_for": "marketing_wallet",

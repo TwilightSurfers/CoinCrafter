@@ -172,7 +172,7 @@ if hits="$(grep -rnF "polygon-rpc.com" "$CRAFT" --include='*.php' --include='*.j
         | grep -v -E '/(vendor|node_modules)/|solana\.bundle\.js|/database/migrations/|/includes/chain-rpc\.php:')"; then
     fail "dead polygon-rpc.com RPC still referenced:"$'\n'"$hits"
 fi
-if grep -nE "data-seed-prebsc|infura\.io/v3/(YOUR_INFURA_KEY|\{INFURA_KEY\})" "$CRAFT/database/seed-data.sql" "$CRAFT/install.php" "$CRAFT/database/seed-options.php"; then
+if grep -nE "data-seed-prebsc|infura\.io/v3/(YOUR_INFURA_KEY|\{INFURA_KEY\})" "$CRAFT/database/seed-data.sql" "$CRAFT/install.php"; then
     fail "seed/installer still writes a dead BNB Testnet RPC or an Infura placeholder"
 fi
 echo "   [16] no dead polygon-rpc.com / data-seed-prebsc / Infura placeholder RPCs"
@@ -222,6 +222,80 @@ echo "   [22] $(tail -1 /tmp/cc-tax-php.$$) (PHP tax cap + RPC)"
 node "$ROOT/scripts/tests/tax-cap.test.mjs" >/tmp/cc-tax-js.$$ 2>&1 || { cat /tmp/cc-tax-js.$$; fail "scripts/tests/tax-cap.test.mjs failed"; }
 echo "   [22] $(tail -1 /tmp/cc-tax-js.$$) (JS tax cap)"
 rm -f /tmp/cc-tax-php.$$ /tmp/cc-tax-js.$$
+
+# 23. No dead form fields: the deployer wallet is always the owner, and ERC20Pausable's pause
+#     control is built in (no constructor switch), so neither field may come back.
+if hits="$(grep -ln '"owner_wallet"' "$CRAFT"/contracts/json-options/EVM_*.json)"; then
+    fail "EVM form still has an owner_wallet field (no constructor reads it):"$'\n'"$hits"
+fi
+if hits="$(grep -rn "pausable_option" "$CRAFT" --include='*.json' --include='*.js' --include='*.php' | grep -v -E '/(vendor|node_modules)/')"; then
+    fail "pausable_option is a dead field name:"$'\n'"$hits"
+fi
+php "$ROOT/scripts/tests/forms-and-artifacts.test.php" >/tmp/cc-forms.$$ 2>&1 || { grep -v '^PASS' /tmp/cc-forms.$$; fail "scripts/tests/forms-and-artifacts.test.php failed"; }
+echo "   [23] $(tail -1 /tmp/cc-forms.$$) (forms <-> constructors <-> artifacts)"
+rm -f /tmp/cc-forms.$$
+
+# 24. Honest Premium labels: no discontinued BUSD, no claim of OpenZeppelin imports or
+#     strict ERC-4626 in names users see.
+if hits="$(grep -n "BUSD" "$CRAFT/database/seed-data.sql" "$CRAFT"/contracts/json-options/*.json "$PAGE")"; then
+    fail "active template text still mentions BUSD:"$'\n'"$hits"
+fi
+if hits="$(grep -nE "'(OpenZeppelin Governor|ERC-4626)'" "$CRAFT/database/seed-data.sql"; grep -nE '"contract_name": "(OpenZeppelin Governor|ERC-4626)"' "$CRAFT"/contracts/json-options/*.json)"; then
+    fail "Premium template still named as a standard it does not implement:"$'\n'"$hits"
+fi
+echo "   [24] honest Premium names (no BUSD / OpenZeppelin / strict ERC-4626 claims)"
+
+# 25. Premium EVM templates are live on testnets; mainnet Premium stays COMING_SOON.
+MIG2="$CRAFT/database/migrations/2026-12-12-phase2-premium-testnets-and-cleanup.sql"
+[ -f "$MIG2" ] || fail "missing $(rel "$MIG2")"
+grep -q "06-migration-2026-12-12-phase2.sql" "$ROOT/docker-compose.yml" || fail "docker-compose.yml does not load the Phase 2 migration (initdb 06)"
+if grep -nE "^\('(ETH|BNB|POLY|AVAX|BASE)', 'PREMIUM', .*'ACTIVE'" "$CRAFT/database/seed-data.sql"; then
+    fail "seed-data.sql makes a mainnet Premium row ACTIVE"
+fi
+# install.php seeds from the same files, in the same order, as docker-compose initdb 02-06.
+compose_files="$(grep -oE "craft/database/[^:]+\.sql:/docker-entrypoint-initdb\.d/0[2-9]" "$ROOT/docker-compose.yml" | sed -E 's#^craft/##; s#:.*##')"
+install_files="$(sed -n "/const CC_INSTALL_SQL_FILES/,/];/p" "$CRAFT/install.php" | grep -oE "database/[^']+\.sql")"
+[ -n "$install_files" ] && [ "$compose_files" = "$install_files" ] \
+    || fail "install.php CC_INSTALL_SQL_FILES differs from docker-compose.yml initdb 02-06"
+echo "   [25] Premium testnets ACTIVE, mainnet Premium COMING_SOON, installer == docker seed order"
+
+# 26. CORS: APIs are same-origin only (no reflected Origin, no bare-host ACAO, no credentials).
+if hits="$(grep -rnE "Access-Control-Allow-(Origin|Credentials)|HTTP_ORIGIN" "$CRAFT/api" "$CRAFT/admin" "$CRAFT/includes" --include='*.php')"; then
+    fail "CORS headers in a same-origin API:"$'\n'"$hits"
+fi
+echo "   [26] no CORS headers / reflected Origin in api, admin, includes"
+
+# 27. Every external script/stylesheet is SRI-pinned (Google Fonts CSS is per-browser, so exempt).
+while IFS= read -r tag; do
+    file="${tag%%:*}"
+    echo "$tag" | grep -q 'fonts.googleapis.com' && continue
+    echo "$tag" | grep -qE 'integrity="sha(384|512)-[A-Za-z0-9+/=]{40,}"' && echo "$tag" | grep -q 'crossorigin="anonymous"' \
+        || fail "$(rel "$file") external tag without integrity/crossorigin: $(echo "${tag#*:}" | cut -c1-140)"
+done < <(grep -rnoE '<(script[^>]+src|link[^>]+href)="https://[^>]*>' "$CRAFT" --include='*.php' | grep -v -E '/(vendor|node_modules)/' | grep -vE '<link[^>]+rel="(icon|preconnect)"')
+if hits="$(grep -nP "@import url\('https://(?!fonts\.googleapis\.com)" "$CRAFT"/assets/css/*.css)"; then
+    fail "CSS @import of a CDN stylesheet (cannot carry SRI):"$'\n'"$hits"
+fi
+for lib in fontawesome-free@ jquery@; do
+    n="$(grep -rhoE "${lib}[0-9.]+" "$CRAFT" --include='*.php' --include='*.css' | sort -u | wc -l)"
+    [ "$n" -le 1 ] || fail "more than one ${lib%@} version is loaded across pages"
+done
+echo "   [27] SRI on every external script/stylesheet; one Font Awesome and one jQuery version"
+
+# 28. CSP: no unused CDNs, no unsafe-eval, no dead RPC host patterns.
+if grep -nE "unpkg\.com|ajax\.googleapis\.com|cdnjs\.cloudflare\.com|'unsafe-eval'|polygon-rpc\.com|\*\.avax\.network|infura\.io" "$CRAFT/.htaccess"; then
+    fail ".htaccess CSP lists an unused CDN, unsafe-eval, or a dead RPC host pattern"
+fi
+grep -q "https://\*.publicnode.com" "$CRAFT/.htaccess" || fail ".htaccess CSP connect-src misses https://*.publicnode.com"
+echo "   [28] CSP trimmed to the hosts in use"
+
+# 29. Retired artifacts and the destructive legacy reseeder stay gone; .mjs is LF.
+if hits="$(grep -rn "ADVANCED_ERC20\|EVM_Advanced_Basic_ERC20\|'BASIC_REFLECTION'" "$CRAFT" "$ROOT/scripts" --include='*.php' --include='*.js' --include='*.mjs' --include='*.sql' --include='*.json' | grep -v -E '/(vendor|node_modules)/')"; then
+    fail "retired template id or artifact referenced:"$'\n'"$hits"
+fi
+ls "$CRAFT"/contracts/evm/*/EVM_Advanced_Basic_ERC20_* >/dev/null 2>&1 && fail "orphaned EVM_Advanced_Basic_ERC20 artifact files are back"
+[ -e "$CRAFT/database/seed-options.php" ] && fail "database/seed-options.php is back (it wipes tables and seeds retired ids)"
+grep -qxF '*.mjs text eol=lf' "$ROOT/.gitattributes" || fail ".gitattributes is missing '*.mjs text eol=lf'"
+echo "   [29] no ADVANCED_ERC20 / legacy BASIC_REFLECTION / seed-options.php; *.mjs is LF"
 
 echo
 if [ "$errors" -gt 0 ]; then

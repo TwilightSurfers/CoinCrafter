@@ -1,7 +1,7 @@
 /* /craft/assets/css/admin.css - TABULATOR MIGRATION */
 
 @import url('https://fonts.googleapis.com/css2?family=Arvo:wght@400;700&family=Lato:wght@400;700&display=swap');
-@import url('https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css');
+/* Font Awesome is linked from each admin page with an SRI hash (an @import cannot carry one). */
 
 /* ============================================
    BASE STYLES

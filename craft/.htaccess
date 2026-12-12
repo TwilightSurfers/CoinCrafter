@@ -32,10 +32,12 @@
     RewriteRule . /craft/coins/create-crypto-token.php [L]
 </IfModule>
 
-# Your existing Content Security Policy (no changes needed here)
+# Content Security Policy. Scripts/styles: self + jsDelivr (every CDN tag is SRI-pinned) +
+# Google Fonts CSS. 'unsafe-inline' stays for the inline page bootstrap and onclick handlers.
+# connect-src: CoinGecko and the keyless public RPCs the browser may call (MetaMask and
+# Phantom make their own requests outside this policy).
 <IfModule mod_headers.c>
     Header unset Content-Security-Policy
-    # FIX: Updated script-src to include Google's CDN for jQuery and remove outdated links.
-    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://ajax.googleapis.com https://unpkg.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com https://cdnjs.cloudflare.com data:; img-src 'self' data:; connect-src 'self' https://cdn.jsdelivr.net https://unpkg.com https://*.coingecko.com https://*.infura.io https://*.binance.org https://*.polygon-rpc.com https://*.avax.network https://*.base.org https://*.solana.com;"
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' data: https://cdn.jsdelivr.net https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://api.coingecko.com https://*.publicnode.com https://mainnet.base.org https://sepolia.base.org https://bsc-dataseed.binance.org https://api.avax.network https://api.avax-test.network https://api.mainnet-beta.solana.com https://api.devnet.solana.com wss://api.mainnet-beta.solana.com wss://api.devnet.solana.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
     Header set X-SG-Optimizer-Bypass "1"
 </IfModule>

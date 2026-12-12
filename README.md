@@ -1,6 +1,6 @@
 # CoinCrafter
 
-No-code token deployer. A standalone PHP 8.2 + JavaScript app served at `/craft/`. The visitor connects a wallet, picks a chain and a contract template, pays the platform fee in the chain's native coin, and deploys the token from the browser. The server quotes and verifies the fee. A PDF guide is generated after deployment. EVM chains work. Solana Devnet (`SOLDEV`) works with Phantom for Basic SPL Token and Basic Token-2022; Solana mainnet and the Advanced/Premium Solana templates are gated as "coming soon".
+No-code token deployer. A standalone PHP 8.2 + JavaScript app served at `/craft/`. The visitor connects a wallet, picks a chain and a contract template, pays the platform fee in the chain's native coin, and deploys the token from the browser. The server quotes and verifies the fee. A PDF guide is generated after deployment. EVM chains work. Solana Devnet (`SOLDEV`) works with Phantom for Basic SPL Token and Basic Token-2022; Solana mainnet and the Advanced/Premium Solana templates are gated as "coming soon". The 6 Premium EVM templates are live and free on the 5 EVM testnets (Sepolia, Base Sepolia, BNB Testnet, Fuji, Polygon Amoy); mainnet Premium stays "coming soon".
 
 Layout: `craft/` is the app (`coins/` page, `api/`, `admin/`, `assets/`, `contracts/`, `database/`, `cron/`). `docker/` and `docker-compose.yml` are the local mirror. `scripts/check.sh` is the guardrail script.
 
@@ -12,7 +12,7 @@ Needs Docker Desktop running.
 docker compose up -d --build
 ```
 
-Open <http://localhost:8080/craft/>. First boot builds PHP 8.2 + Apache and a MySQL 8.4 database, then loads `schema-safe.sql`, the migration and `seed-data.sql`.
+Open <http://localhost:8080/craft/>. First boot builds PHP 8.2 + Apache and a MySQL 8.4 database, then loads `schema-safe.sql`, the migrations and `seed-data.sql` (initdb steps `01`-`06` in `docker-compose.yml`; `install.php` runs the same files in the same order).
 
 - Admin: `docker compose exec web php /usr/local/bin/create-admin.php admin <password-of-8+-chars>`, then log in at <http://localhost:8080/craft/admin/login.php>. Re-run it to reset the password. (`install.php` redirects locally because your working copy's `craft/.installed` marker is mounted in.)
 - Config: `craft/config.docker.php` is mounted as `config.php` inside the container. It reads `CC_DB_*` from the compose environment and holds no real secrets. The container uses its own `storage/` and `vendor/` volumes, so your real `craft/config.php` and `.encryption_key` are never read.
@@ -33,15 +33,19 @@ Open <http://localhost:8080/craft/>. First boot builds PHP 8.2 + Apache and a My
 bash scripts/check.sh
 ```
 
-Runs `php -l` on every PHP file, `node --check` on the JS, and static guardrails: shared bootstrap, `/craft/api` paths, no CSRF tokens in logs, upload excludes, pinned CDN versions, no runtime DDL, `chain_type` (not `type`), no guessed price fallbacks, case-preserved Solana signatures, a current `solana.bundle.js`, SOL mainnet still gated, no dead RPCs or Infura key in public HTML, AMOY + POL pricing, the 25% total-tax cap (client + server), and the Solana, tax-cap and RPC unit tests. It must end with `check.sh: 0 errors`. Needs `php` and `node` on PATH.
+Runs `php -l` on every PHP file, `node --check` on the JS, and static guardrails: shared bootstrap, `/craft/api` paths, no CSRF tokens in logs, upload excludes, pinned CDN versions, no runtime DDL, `chain_type` (not `type`), no guessed price fallbacks, case-preserved Solana signatures, a current `solana.bundle.js`, SOL mainnet still gated, no dead RPCs or Infura key in public HTML, AMOY + POL pricing, the 25% total-tax cap (client + server), no dead form fields (every EVM form field feeds a constructor input), honest Premium names, Premium live on testnets only, same-origin APIs (no CORS headers), SRI on every external script and stylesheet, a CSP limited to the hosts in use, no retired `ADVANCED_ERC20` artifacts, and the Solana, tax-cap, RPC and forms/artifacts unit tests. It must end with `check.sh: 0 errors`. Needs `php` and `node` on PATH.
 
 ## Production deploy (SiteGround)
 
 1. Back up the database.
-2. Run `craft/database/migrations/2026-12-12-fix-deployments-and-fees.sql`, then `craft/database/migrations/2026-12-12-solana-devnet.sql`, then `craft/database/seed-data.sql`, then `craft/database/migrations/2026-12-12-phase1-rpcs-amoy-fees.sql` (all safe to re-run), in phpMyAdmin or Site Tools.
+2. Run `craft/database/migrations/2026-12-12-fix-deployments-and-fees.sql`, then `craft/database/migrations/2026-12-12-solana-devnet.sql`, then `craft/database/seed-data.sql`, then `craft/database/migrations/2026-12-12-phase1-rpcs-amoy-fees.sql`, then `craft/database/migrations/2026-12-12-phase2-premium-testnets-and-cleanup.sql` (all safe to re-run), in phpMyAdmin or Site Tools.
 3. In admin settings, set `fees_wallet_evm`. The Infura key is optional: chains default to keyless public RPCs, and a key (if set) is used server-side only for Ethereum and Sepolia.
 4. From `craft` on Windows, run `upload-and-refresh.cmd`. It uploads over SSH (key at `%USERPROFILE%\.ssh\id_ed25519`), skips secrets, dumps, Docker files and `*.md`, and purges the SiteGround cache.
 5. First deploy, or after a dependency change: on the server run `composer install --no-dev` inside `craft/`. `vendor/` is not in git or the upload; PDF and email need it.
 6. Keep `craft/cron/update-gas-prices.php` on a cron schedule. The fee quote reads its prices, and falls back to a live CoinGecko lookup only when they are older than 2 hours.
+
+## PHP version
+
+PHP 8.2 security support ends December 31, 2026. `scripts/check.sh` (syntax and unit tests) passes on PHP 8.4, so the code is ready for PHP 8.3/8.4; switch SiteGround to one of them before then and re-test the live flow. Docker stays on `php:8.2-apache` until then so the local mirror matches SiteGround's runtime.
 
 Never commit `config.php`, `db-config.php`, `storage/.encryption_key` or SQL dumps. `.gitignore` and the upload excludes cover them.

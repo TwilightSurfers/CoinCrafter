@@ -21,9 +21,7 @@ if (!is_file($composerAutoload)) {
 require_once $composerAutoload;
 
 // Set headers for PDF download
-header('Access-Control-Allow-Origin: ' . $_SERVER['HTTP_HOST']);
-header('Access-Control-Allow-Methods: POST, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, X-CSRF-Token');
+// Same-origin only: no CORS headers (see api/estimate-gas.php).
 
 // Handle preflight requests
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {

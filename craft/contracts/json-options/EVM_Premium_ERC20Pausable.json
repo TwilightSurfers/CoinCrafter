@@ -68,14 +68,12 @@
       "column": "right"
     },
     {
-      "id": "pausable_option",
-      "label": "Enable Pausable Transfers",
-      "label_for": "pausable_option",
-      "type": "checkbox",
+      "id": "pausable",
+      "label": "Owner Pause Control",
+      "label_for": "pausable",
+      "type": "note",
       "required": false,
-      "default": false,
-      "tooltip": "Enable pausable transfers (optional)",
-      "error_message": "Check to enable pausable transfers.",
+      "description": "Always included. Your deploying wallet owns the token and can call pause() and unpause() at any time; while paused, transfers revert. The contract has no on/off switch for this.",
       "group": "Advanced Settings",
       "column": "left"
     },

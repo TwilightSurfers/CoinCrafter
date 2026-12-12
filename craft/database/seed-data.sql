@@ -53,19 +53,19 @@ ON DUPLICATE KEY UPDATE
 -- audit_* columns are NULL on purpose: these contracts are custom code and have
 -- not been audited by the firms previously listed here.
 INSERT INTO contract_templates (id, name, description, audit_firm, audit_date, audit_report_url) VALUES
-('BASIC_ERC20',            'Basic ERC20',            'ERC-20 with reflection and marketing tax. Mint/burn enabled.', NULL, NULL, NULL),
+('BASIC_ERC20',            'Basic ERC20',            'ERC-20 with a marketing tax. Owner can mint and burn.', NULL, NULL, NULL),
 ('BASIC_REFLECTION_BASIC', 'Basic Reflection',       'Reflection token with liquidity, burn, and marketing taxes.', NULL, NULL, NULL),
 ('BASIC_SPL_TOKEN',        'SPL Token (Basic)',       'Solana SPL token with transfer, mint, and burn.', NULL, NULL, NULL),
 ('BASIC_TOKEN_2022',       'Token-2022 (Basic)',      'Solana Token-2022 with transfer fee and metadata extensions.', NULL, NULL, NULL),
 ('ADVANCED_REFLECTION',    'Advanced Reflection',     'Advanced reflection token with liquidity, burn, and marketing taxes.', NULL, NULL, NULL),
 ('ADVANCED_SPL_TOKEN',     'SPL Token (Advanced)',   'Advanced Solana SPL token with transfer fee.', NULL, NULL, NULL),
 ('ADVANCED_TOKEN_2022',    'Token-2022 (Advanced)',  'Token-2022 with transfer fee, confidential transfers, non-transferable.', NULL, NULL, NULL),
-('ERC_4626',               'ERC-4626',               'Tokenized vault with yield tax and treasury wallet.', NULL, NULL, NULL),
-('EVERGROW_DIVIDENDS',     'EverGrow Dividends',     'Deflationary token with BUSD dividends, buyback, and marketing taxes.', NULL, NULL, NULL),
+('ERC_4626',               'Vault-Style Yield Token', 'Yield token: a yield tax fills an in-token pool that holders claim, plus a treasury wallet. Vault-style helpers only, not a full ERC-4626 vault (no underlying-asset deposits or withdrawals).', NULL, NULL, NULL),
+('EVERGROW_DIVIDENDS',     'EverGrow Dividends',     'Dividend token: a dividend tax pools tokens in the contract and holders claim their share, paid in the token itself. Plus buyback and marketing taxes.', NULL, NULL, NULL),
 ('GOVERNANCE_YIELD',       'Governance + Yield',     'Governance and yield token with treasury and staking wallets.', NULL, NULL, NULL),
-('OPENZEPPELIN_GOVERNOR',  'OpenZeppelin Governor',  'Advanced governance token using OpenZeppelin Governor framework.', NULL, NULL, NULL),
+('OPENZEPPELIN_GOVERNOR',  'On-Chain Governor Token', 'Governor-style on-chain governance: vote delegation, proposals with a 4% quorum, plus governance and yield taxes. Custom code, not the OpenZeppelin Governor library.', NULL, NULL, NULL),
 ('SAFEMOON_ENHANCED',      'SafeMoon Enhanced',      'Enhanced SafeMoon reflection with auto-liquidity and marketing tax.', NULL, NULL, NULL),
-('ERC20PAUSABLE',          'ERC20Pausable',          'ERC-20 with pausable transfers, reflection, and marketing tax.', NULL, NULL, NULL),
+('ERC20PAUSABLE',          'ERC20Pausable',          'ERC-20 with owner pause/unpause of transfers, reflection, and marketing tax.', NULL, NULL, NULL),
 ('PREMIUM_SPL_TOKEN',      'SPL Token (Premium)',    'Premium Solana SPL token with governance and yield features.', NULL, NULL, NULL),
 ('PREMIUM_TOKEN_2022',     'Token-2022 (Premium)',   'Premium Token-2022 with governance, yield, and transfer fee.', NULL, NULL, NULL)
 AS new_ct
@@ -466,22 +466,22 @@ VALUES
 AS new
 ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
 
--- ── Premium EVM contracts (COMING_SOON until Solidity is written) ─────────────
+-- ── Premium EVM contracts: mainnet COMING_SOON (testnets are ACTIVE, below) ──
 INSERT IGNORE INTO available_contracts
     (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path, deployment_cost_estimate, gas_estimate, status, training_guide_text)
 VALUES
-('ETH', 'PREMIUM', 'ERC_4626',             'ERC4626',            '{}', '', '', '~$15–40', 3000000, 'COMING_SOON', '{"steps":[]}'),
-('ETH', 'PREMIUM', 'EVERGROW_DIVIDENDS',   'EverGrowDividends',  '{}', '', '', '~$15–40', 3500000, 'COMING_SOON', '{"steps":[]}'),
-('ETH', 'PREMIUM', 'GOVERNANCE_YIELD',     'GovernanceYield',    '{}', '', '', '~$20–50', 4000000, 'COMING_SOON', '{"steps":[]}'),
-('ETH', 'PREMIUM', 'OPENZEPPELIN_GOVERNOR','OZGovernor',         '{}', '', '', '~$20–50', 4500000, 'COMING_SOON', '{"steps":[]}'),
-('ETH', 'PREMIUM', 'SAFEMOON_ENHANCED',    'SafeMoonEnhanced',   '{}', '', '', '~$10–30', 2500000, 'COMING_SOON', '{"steps":[]}'),
-('ETH', 'PREMIUM', 'ERC20PAUSABLE',        'ERC20Pausable',      '{}', '', '', '~$8–20',  2000000, 'COMING_SOON', '{"steps":[]}'),
-('BNB', 'PREMIUM', 'ERC_4626',             'ERC4626',            '{}', '', '', '~$1–5',   3000000, 'COMING_SOON', '{"steps":[]}'),
-('BNB', 'PREMIUM', 'EVERGROW_DIVIDENDS',   'EverGrowDividends',  '{}', '', '', '~$1–5',   3500000, 'COMING_SOON', '{"steps":[]}'),
-('BNB', 'PREMIUM', 'GOVERNANCE_YIELD',     'GovernanceYield',    '{}', '', '', '~$1–5',   4000000, 'COMING_SOON', '{"steps":[]}'),
-('BNB', 'PREMIUM', 'OPENZEPPELIN_GOVERNOR','OZGovernor',         '{}', '', '', '~$1–5',   4500000, 'COMING_SOON', '{"steps":[]}'),
-('BNB', 'PREMIUM', 'SAFEMOON_ENHANCED',    'SafeMoonEnhanced',   '{}', '', '', '~$1–5',   2500000, 'COMING_SOON', '{"steps":[]}'),
-('BNB', 'PREMIUM', 'ERC20PAUSABLE',        'ERC20Pausable',      '{}', '', '', '~$0.50–2',2000000, 'COMING_SOON', '{"steps":[]}');
+('ETH', 'PREMIUM', 'ERC_4626', 'ERC4626', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_ERC_4626_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_ERC_4626_Abi.json', '~$15–40', 1800000, 'COMING_SOON', '{"steps":[]}'),
+('ETH', 'PREMIUM', 'EVERGROW_DIVIDENDS', 'EverGrowDividends', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_EverGrow_Dividends_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_EverGrow_Dividends_Abi.json', '~$15–40', 2300000, 'COMING_SOON', '{"steps":[]}'),
+('ETH', 'PREMIUM', 'GOVERNANCE_YIELD', 'GovernanceYield', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_Governance_Yield_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_Governance_Yield_Abi.json', '~$20–50', 2500000, 'COMING_SOON', '{"steps":[]}'),
+('ETH', 'PREMIUM', 'OPENZEPPELIN_GOVERNOR', 'OZGovernor', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_OpenZeppelin_Governor_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_OpenZeppelin_Governor_Abi.json', '~$20–50', 3000000, 'COMING_SOON', '{"steps":[]}'),
+('ETH', 'PREMIUM', 'SAFEMOON_ENHANCED', 'SafeMoonEnhanced', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_SafeMoon_Enhanced_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_SafeMoon_Enhanced_Abi.json', '~$10–30', 2300000, 'COMING_SOON', '{"steps":[]}'),
+('ETH', 'PREMIUM', 'ERC20PAUSABLE', 'ERC20Pausable', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_ERC20Pausable_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_ERC20Pausable_Abi.json', '~$8–20', 2100000, 'COMING_SOON', '{"steps":[]}'),
+('BNB', 'PREMIUM', 'ERC_4626', 'ERC4626', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_ERC_4626_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_ERC_4626_Abi.json', '~$1–5', 1800000, 'COMING_SOON', '{"steps":[]}'),
+('BNB', 'PREMIUM', 'EVERGROW_DIVIDENDS', 'EverGrowDividends', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_EverGrow_Dividends_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_EverGrow_Dividends_Abi.json', '~$1–5', 2300000, 'COMING_SOON', '{"steps":[]}'),
+('BNB', 'PREMIUM', 'GOVERNANCE_YIELD', 'GovernanceYield', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_Governance_Yield_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_Governance_Yield_Abi.json', '~$1–5', 2500000, 'COMING_SOON', '{"steps":[]}'),
+('BNB', 'PREMIUM', 'OPENZEPPELIN_GOVERNOR', 'OZGovernor', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_OpenZeppelin_Governor_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_OpenZeppelin_Governor_Abi.json', '~$1–5', 3000000, 'COMING_SOON', '{"steps":[]}'),
+('BNB', 'PREMIUM', 'SAFEMOON_ENHANCED', 'SafeMoonEnhanced', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_SafeMoon_Enhanced_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_SafeMoon_Enhanced_Abi.json', '~$1–5', 2300000, 'COMING_SOON', '{"steps":[]}'),
+('BNB', 'PREMIUM', 'ERC20PAUSABLE', 'ERC20Pausable', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_ERC20Pausable_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_ERC20Pausable_Abi.json', '~$0.50–2', 2100000, 'COMING_SOON', '{"steps":[]}');
 
 -- --- Testnet parity: every ACTIVE contract on a mainnet is also on its testnet ---
 -- (BASESEP <- BASE, SEPOLIA <- ETH, BNBTEST <- BNB, FUJI <- AVAX, AMOY <- POLY). INSERT IGNORE on
@@ -500,6 +500,35 @@ FROM (SELECT 'BASESEP' AS testnet_id, 'BASE' AS mainnet_id
 JOIN chains c ON c.id = m.testnet_id
 JOIN available_contracts src ON src.chain_id = m.mainnet_id AND src.status = 'ACTIVE'
 WHERE src.template_id IS NOT NULL;
+
+-- --- Premium EVM templates: ACTIVE and free on every EVM testnet ---------------
+-- Mainnet Premium rows stay COMING_SOON until mainnet Premium is opened on purpose.
+-- gas_estimate = measured deploy gas x 1.4, rounded up to 100k (anvil, 2026-12-12):
+--   ERC4626Vault 1 232 255, EverGrowDividends 1 574 756, GovernanceYield 1 783 231,
+--   OZGovernor 2 078 965, SafeMoonEnhanced 1 607 249, ERC20Pausable 1 462 226.
+INSERT INTO available_contracts
+  (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path,
+   deployment_cost_estimate, gas_estimate, status, training_guide_text)
+SELECT * FROM (
+  SELECT t.chain_id, 'PREMIUM' AS tier_id, p.template_id, p.contract_code, '{}' AS form_options,
+         CONCAT('craft/contracts/evm/bytecode/', p.prefix, '_Bytecode.bin') AS bytecode_path,
+         CONCAT('craft/contracts/evm/abi/', p.prefix, '_Abi.json') AS abi_path,
+         'Free (testnet)' AS deployment_cost_estimate, p.gas_estimate, 'ACTIVE' AS status,
+         JSON_OBJECT('steps', JSON_ARRAY(CONCAT('Test your token on ', c.name), 'Verify it on the testnet block explorer')) AS training_guide_text
+  FROM (SELECT 'ERC_4626' AS template_id, 'ERC4626' AS contract_code, 'EVM_Premium_ERC_4626' AS prefix, 1800000 AS gas_estimate
+      UNION ALL SELECT 'EVERGROW_DIVIDENDS',    'EverGrowDividends', 'EVM_Premium_EverGrow_Dividends',    2300000
+      UNION ALL SELECT 'GOVERNANCE_YIELD',      'GovernanceYield',   'EVM_Premium_Governance_Yield',      2500000
+      UNION ALL SELECT 'OPENZEPPELIN_GOVERNOR', 'OZGovernor',        'EVM_Premium_OpenZeppelin_Governor', 3000000
+      UNION ALL SELECT 'SAFEMOON_ENHANCED',     'SafeMoonEnhanced',  'EVM_Premium_SafeMoon_Enhanced',     2300000
+      UNION ALL SELECT 'ERC20PAUSABLE',         'ERC20Pausable',     'EVM_Premium_ERC20Pausable',         2100000) AS p
+  CROSS JOIN (SELECT 'SEPOLIA' AS chain_id UNION ALL SELECT 'BASESEP' UNION ALL SELECT 'BNBTEST'
+              UNION ALL SELECT 'FUJI' UNION ALL SELECT 'AMOY') AS t
+  JOIN chains c ON c.id = t.chain_id AND c.is_testnet = 1 AND c.chain_type = 'EVM'
+) AS src
+ON DUPLICATE KEY UPDATE
+  contract_code = src.contract_code, bytecode_path = src.bytecode_path, abi_path = src.abi_path,
+  deployment_cost_estimate = src.deployment_cost_estimate, gas_estimate = src.gas_estimate,
+  status = 'ACTIVE';
 
 -- ─── GAS PRICES (Bootstrap seed) ──────────────────────────────────────────────
 -- These are intentionally back-dated so estimate-gas.php treats them as stale

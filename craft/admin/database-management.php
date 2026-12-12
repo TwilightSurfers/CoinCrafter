@@ -317,19 +317,8 @@ if ($selectedTable) {
     // Decrypt sensitive data and preprocess form_options for display
     if ($hasData) {
         $security = new SecurityManager();
-        // Mapping for descriptive form_options labels
-        $templateLabels = [
-            'BASIC_ERC20' => 'Basic ERC20',
-            'BASIC_REFLECTION' => 'Basic Reflection',
-            'SPL_TOKEN' => 'SPL Token',
-            'TOKEN_2022' => 'Token-2022',
-            'ERC_4626' => 'ERC-4626',
-            'EVERGROW_DIVIDENDS' => 'EverGrow Dividends',
-            'GOVERNANCE_YIELD' => 'Governance + Yield',
-            'OPENZEPPELIN_GOVERNOR' => 'OpenZeppelin Governor',
-            'SAFEMOON_ENHANCED' => 'SafeMoon Enhanced',
-            'ERC20PAUSABLE' => 'ERC20 Pausable'
-        ];
+        // Template labels come from contract_templates (single source of truth).
+        $templateLabels = $pdo->query('SELECT id, name FROM contract_templates')->fetchAll(PDO::FETCH_KEY_PAIR);
         $tierLabels = [
             'BASIC' => 'Basic',
             'ADVANCED' => 'Advanced',
@@ -381,7 +370,7 @@ if (!empty($columns)) {
     <link rel="icon" type="image/svg+xml" href="../assets/images/favicon.svg">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
     <link href="../assets/vendor/tabulator-master/dist/css/tabulator.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.7.2/css/all.min.css" integrity="sha384-nRgPTkuX86pH8yjPJUAFuASXQSSl2/bBUiNV47vSYpKFxHJhbcrGnmlYpYJMeD7a" crossorigin="anonymous">
     <link href="../assets/css/admin.css" rel="stylesheet">
 </head>
 <body>
@@ -540,9 +529,9 @@ if (!empty($columns)) {
 
     <?php include 'templates/footer.php'; ?>
 
-    <script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jquery@3.8.0/dist/jquery.min.js" integrity="sha384-y+mmtWM/UTOfSHNDviSCB4KK3sjOB+d26CdhTfXdfo+iil53SyrMmplvPuHHGfaD" crossorigin="anonymous"></script>
     <script src="../assets/vendor/tabulator-master/dist/js/tabulator.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.11.8/dist/umd/popper.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.11.8/dist/umd/popper.min.js" integrity="sha384-I7E8VVD/ismYTF4hNIPjVp/Zjvgyol6VFvRkX/vR+Vc4jQkC+hVqc2pM8ODewa9r" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/js/bootstrap.min.js" integrity="sha384-89aa4glufciPv46aKltztWQEmk+Tu9W2RhzXr6VcnUUEub7F8+06RcL2RYLCOHUq" crossorigin="anonymous"></script>
     <script>
         // Pass PHP data to JavaScript

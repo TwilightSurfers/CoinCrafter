@@ -46,7 +46,7 @@
           },
           "type": {
             "type": "string",
-            "enum": ["text", "select", "radio", "checkbox"],
+            "enum": ["text", "select", "radio", "checkbox", "note"],
             "description": "Type of form control"
           },
           "required": {

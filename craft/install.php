@@ -21,55 +21,61 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-function seedEssentialData($pdo) {
-    // Seed basic chains if none exist
-    $stmt = $pdo->prepare("SELECT COUNT(*) as count FROM chains");
-    $stmt->execute();
-    if ($stmt->fetch()['count'] == 0) {
-        $chains = [
-            ['BASE', 'Base Chain', 'https://mainnet.base.org', 'https://basescan.org', '0x2105', 'ETH'],
-            ['ETH', 'Ethereum', 'https://ethereum-rpc.publicnode.com', 'https://etherscan.io', '0x1', 'ETH'],
-            ['BNB', 'BNB Chain', 'https://bsc-dataseed.binance.org/', 'https://bscscan.com', '0x38', 'BNB'],
-            ['POLY', 'Polygon', 'https://polygon-bor-rpc.publicnode.com', 'https://polygonscan.com', '0x89', 'POL'],
-            ['AVAX', 'Avalanche', 'https://api.avax.network/ext/bc/C/rpc', 'https://snowtrace.io', '0xa86a', 'AVAX'],
-            ['SOL', 'Solana', 'https://api.mainnet-beta.solana.com', 'https://solscan.io', 'SOL', 'SOL']
-        ];
+/**
+ * Canonical seed: the same files, in the same order, as docker-compose.yml's
+ * initdb steps 02-06 (step 01, schema-safe.sql, runs just before this). Every
+ * file is idempotent, so re-running the installer step is safe.
+ */
+const CC_INSTALL_SQL_FILES = [
+    'database/migrations/2026-12-12-fix-deployments-and-fees.sql',
+    'database/migrations/2026-12-12-solana-devnet.sql',
+    'database/seed-data.sql',
+    'database/migrations/2026-12-12-phase1-rpcs-amoy-fees.sql',
+    'database/migrations/2026-12-12-phase2-premium-testnets-and-cleanup.sql',
+];
 
-        $stmt = $pdo->prepare("INSERT IGNORE INTO chains (id, name, rpc_url, explorer_url, chain_id_hex, native_token) VALUES (?, ?, ?, ?, ?, ?)");
-        foreach ($chains as $chain) {
-            $stmt->execute($chain);
-        }
+/**
+ * Runs one SQL file: drops full-line "--" comments, then splits on semicolons that
+ * sit outside quotes (COMMENT strings in schema-safe.sql contain semicolons).
+ */
+function cc_run_sql_file(PDO $pdo, string $path): void {
+    $sql = @file_get_contents($path);
+    if ($sql === false) {
+        throw new Exception('SQL file not found: ' . $path);
     }
-
-    // Seed basic tiers if none exist
-    $stmt = $pdo->prepare("SELECT COUNT(*) as count FROM tiers");
-    $stmt->execute();
-    if ($stmt->fetch()['count'] == 0) {
-        $tiers = [
-            ['BASIC', 'Basic', 'Free tier with essential token features', 0.00],
-            ['ADVANCED', 'Advanced', 'Enhanced features for growing projects', 15.00],
-            ['PREMIUM', 'Premium', 'Full-featured with advanced tokenomics', 32.00]
-        ];
-
-        $stmt = $pdo->prepare("INSERT IGNORE INTO tiers (id, name, description, platform_fee_usd) VALUES (?, ?, ?, ?)");
-        foreach ($tiers as $tier) {
-            $stmt->execute($tier);
+    $sql = implode("\n", array_filter(explode("\n", $sql), fn($line) => !preg_match('/^\s*--/', $line)));
+    $statement = '';
+    $quote = null;
+    $len = strlen($sql);
+    for ($i = 0; $i < $len; $i++) {
+        $ch = $sql[$i];
+        if ($quote !== null) {
+            if ($ch === '\\' && $quote !== '`') {
+                $statement .= $ch . ($sql[++$i] ?? '');
+                continue;
+            }
+            if ($ch === $quote) {
+                $quote = null;
+            }
+        } elseif ($ch === "'" || $ch === '"' || $ch === '`') {
+            $quote = $ch;
+        } elseif ($ch === ';') {
+            if (trim($statement) !== '') {
+                $pdo->exec($statement);
+            }
+            $statement = '';
+            continue;
         }
+        $statement .= $ch;
     }
+    if (trim($statement) !== '') {
+        $pdo->exec($statement);
+    }
+}
 
-    // Seed basic contract templates if none exist
-    $stmt = $pdo->prepare("SELECT COUNT(*) as count FROM contract_templates");
-    $stmt->execute();
-    if ($stmt->fetch()['count'] == 0) {
-        $templates = [
-            ['BASIC_ERC20', 'Basic ERC20 Token', 'Standard ERC20 with mint/burn capabilities', 'OpenZeppelin', '2023-05-01', 'https://openzeppelin.com/security-audits/'],
-            ['BASIC_REFLECTION', 'Basic Reflection Token', 'Token with holder rewards through reflections', 'CertiK', '2024-02-15', 'https://certik.com/projects/safemoon']
-        ];
-
-        $stmt = $pdo->prepare("INSERT IGNORE INTO contract_templates (id, name, description, audit_firm, audit_date, audit_report_url) VALUES (?, ?, ?, ?, ?, ?)");
-        foreach ($templates as $template) {
-            $stmt->execute($template);
-        }
+function seedEssentialData(PDO $pdo): void {
+    foreach (CC_INSTALL_SQL_FILES as $file) {
+        cc_run_sql_file($pdo, __DIR__ . '/' . $file);
     }
 }
 
@@ -114,15 +120,7 @@ try {
                 throw new Exception('Safe schema file not found: ' . $schemaFile);
             }
 
-            $schema = file_get_contents($schemaFile);
-            $queries = array_filter(array_map('trim', explode(';', $schema)), fn($q) => !empty($q));
-
-            foreach ($queries as $query) {
-                if (!empty($query)) {
-                    $pdo->exec($query);
-                }
-            }
-
+            cc_run_sql_file($pdo, $schemaFile);
             seedEssentialData($pdo);
             $success = 'Database tables created/verified successfully. Essential data added where missing.';
 
@@ -231,7 +229,7 @@ if (!isset($_SESSION['csrf_token'])) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self';">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self';">
     <title>Coin Crafter Pro - Installation</title>
     <link rel="icon" type="image/svg+xml" href="/craft/assets/images/favicon.svg">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">

@@ -41,6 +41,7 @@ services:
       - ./craft/database/migrations/2026-12-12-solana-devnet.sql:/docker-entrypoint-initdb.d/03-migration-2026-12-12-solana.sql:ro
       - ./craft/database/seed-data.sql:/docker-entrypoint-initdb.d/04-seed-data.sql:ro
       - ./craft/database/migrations/2026-12-12-phase1-rpcs-amoy-fees.sql:/docker-entrypoint-initdb.d/05-migration-2026-12-12-phase1.sql:ro
+      - ./craft/database/migrations/2026-12-12-phase2-premium-testnets-and-cleanup.sql:/docker-entrypoint-initdb.d/06-migration-2026-12-12-phase2.sql:ro
       - db_data:/var/lib/mysql
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-ucoincrafter", "-pcoincrafter-local"]

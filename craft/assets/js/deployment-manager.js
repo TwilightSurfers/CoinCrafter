@@ -337,7 +337,6 @@ class DeploymentManager {
             reflection_tax: this.deploymentData.form_data['reflection_tax'] || '',
             marketing_tax: this.deploymentData.form_data['marketing_tax'] || '',
             marketing_wallet: this.deploymentData.form_data['marketing_wallet'] || '',
-            pausable: this.deploymentData.form_data['pausable'] || 'false',
             native_token: chain.native_token || 'ETH'
         };
         return formData;
@@ -677,8 +676,6 @@ class DeploymentManager {
                 case 'reserveWallet':    args.push(toAddr(formData.reserve_wallet)); break;
                 case 'treasuryWallet':   args.push(toAddr(formData.treasury_wallet)); break;
                 case 'stakingWallet':    args.push(toAddr(formData.staking_wallet)); break;
-                // ── Misc ──────────────────────────────────────────────
-                case 'pausable':         args.push(formData.pausable === 'true'); break;
                 default:
                     throw new Error(`Unsupported constructor input "${input.name}" for this template`);
             }

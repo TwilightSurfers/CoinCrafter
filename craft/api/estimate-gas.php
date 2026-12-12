@@ -58,10 +58,8 @@ function get_coingecko_id_from_token($native_token) {
 
 // Set JSON response headers
 header('Content-Type: application/json');
-header('Access-Control-Allow-Origin: ' . ($_SERVER['HTTP_ORIGIN'] ?? '*'));
-header('Access-Control-Allow-Methods: POST, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, X-CSRF-Token');
-header('Access-Control-Allow-Credentials: true');
+// Same-origin only: the page and this API share a host, so no CORS headers are sent
+// and browsers block cross-origin reads (the CSRF token is the second lock).
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(200);
