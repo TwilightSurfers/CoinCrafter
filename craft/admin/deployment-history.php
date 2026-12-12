@@ -2,6 +2,7 @@
 // /craft/admin/deployment-history.php
 define('ABSPATH', dirname(__DIR__) . '/');
 require_once '../config.php';
+require_once '../includes/solana.php';
 
 session_start();
 
@@ -76,6 +77,11 @@ $stmt = $pdo->prepare("
 ");
 $stmt->execute($params);
 $deployments = $stmt->fetchAll(PDO::FETCH_ASSOC);
+foreach ($deployments as &$row) {
+    // '?cluster=devnet' for Solana Devnet links; empty for every other chain.
+    $row['explorer_suffix'] = cc_explorer_suffix((string) $row['chain_id']);
+}
+unset($row);
 
 // Distinct chains and tiers for filter dropdowns
 $chains = $pdo->query("SELECT id, name FROM chains ORDER BY name")->fetchAll(PDO::FETCH_ASSOC);
@@ -276,7 +282,7 @@ function buildQuery(array $overrides = []): string {
                                             <?php echo substr($addr, 0, 8) . '…' . substr($addr, -6); ?>
                                         </span>
                                         <?php if ($row['explorer_url']): ?>
-                                            <a href="<?php echo htmlspecialchars($row['explorer_url']); ?>/address/<?php echo htmlspecialchars($addr); ?>"
+                                            <a href="<?php echo htmlspecialchars(cc_explorer_link($row['explorer_url'], (string) $row['chain_id'], 'address', $addr)); ?>"
                                                target="_blank" rel="noopener" class="ms-1 text-primary" title="View on explorer">
                                                 <i class="fas fa-external-link-alt" style="font-size:0.7rem;"></i>
                                             </a>
@@ -393,11 +399,11 @@ function buildQuery(array $overrides = []): string {
         if (!d) return;
 
         const explorerLink = d.explorer_url && d.contract_address && d.contract_address !== 'N/A'
-            ? `<a href="${d.explorer_url}/address/${d.contract_address}" target="_blank" rel="noopener">${d.contract_address} <i class="fas fa-external-link-alt"></i></a>`
+            ? `<a href="${d.explorer_url}/address/${d.contract_address}${d.explorer_suffix || ''}" target="_blank" rel="noopener">${d.contract_address} <i class="fas fa-external-link-alt"></i></a>`
             : (d.contract_address || '—');
 
         const txLink = d.transaction_hash && d.transaction_hash !== 'N/A' && d.explorer_url
-            ? `<a href="${d.explorer_url}/tx/${d.transaction_hash}" target="_blank" rel="noopener">${d.transaction_hash} <i class="fas fa-external-link-alt"></i></a>`
+            ? `<a href="${d.explorer_url}/tx/${d.transaction_hash}${d.explorer_suffix || ''}" target="_blank" rel="noopener">${d.transaction_hash} <i class="fas fa-external-link-alt"></i></a>`
             : (d.transaction_hash || '—');
 
         const statusColors = { SUCCESS: 'success', FAILED: 'danger', PENDING: 'warning' };

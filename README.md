@@ -1,6 +1,6 @@
 # CoinCrafter
 
-No-code token deployer. A standalone PHP 8.2 + JavaScript app served at `/craft/`. The visitor connects a wallet, picks a chain and a contract template, pays the platform fee in the chain's native coin, and deploys the token from the browser. The server quotes and verifies the fee. A PDF guide is generated after deployment. EVM chains work; Solana is gated as "coming soon".
+No-code token deployer. A standalone PHP 8.2 + JavaScript app served at `/craft/`. The visitor connects a wallet, picks a chain and a contract template, pays the platform fee in the chain's native coin, and deploys the token from the browser. The server quotes and verifies the fee. A PDF guide is generated after deployment. EVM chains work. Solana Devnet (`SOLDEV`) works with Phantom for Basic SPL Token and Basic Token-2022; Solana mainnet and the Advanced/Premium Solana templates are gated as "coming soon".
 
 Layout: `craft/` is the app (`coins/` page, `api/`, `admin/`, `assets/`, `contracts/`, `database/`, `cron/`). `docker/` and `docker-compose.yml` are the local mirror. `scripts/check.sh` is the guardrail script.
 
@@ -20,18 +20,25 @@ Open <http://localhost:8080/craft/>. First boot builds PHP 8.2 + Apache and a My
 - After editing `composer.json`: `docker compose down`, `docker volume rm <project>_craft_vendor`, then `up -d --build`.
 - The DB is also on `127.0.0.1:33060` (user `coincrafter`, password `coincrafter-local`).
 
+## Solana
+
+- `craft/includes/solana.php`: chain/template gates (`CC_SOL_ENABLED_CHAINS`), u64 supply check, explorer links (`?cluster=devnet`), and the server-side fee and mint verification over JSON-RPC (`getTransaction` jsonParsed at `confirmed`, `getAccountInfo` on the mint).
+- `craft/assets/js/solana.bundle.js`: local browser bundle (`@solana/web3.js` 1.98.4, `@solana/spl-token` 0.4.15, pinned in `craft/package.json`), loaded only when a Solana chain is picked. Rebuild after changing `scripts/solana/entry.mjs` or the versions: `cd craft && npm ci && cd .. && node scripts/build-solana-bundle.mjs`.
+- Tests: `php scripts/tests/solana-verify.test.php` and `node scripts/tests/solana-bundle.test.mjs` (add `--devnet` to also simulate both mints on Solana Devnet). `check.sh` runs both.
+- Free Devnet SOL: <https://faucet.solana.com/>.
+
 ## Checks
 
 ```
 bash scripts/check.sh
 ```
 
-Runs `php -l` on every PHP file, `node --check` on the JS, and static guardrails: shared bootstrap, `/craft/api` paths, no CSRF tokens in logs, upload excludes, pinned CDN versions, no runtime DDL, `chain_type` (not `type`), no guessed price fallbacks. It must end with `check.sh: 0 errors`. Needs `php` and `node` on PATH.
+Runs `php -l` on every PHP file, `node --check` on the JS, and static guardrails: shared bootstrap, `/craft/api` paths, no CSRF tokens in logs, upload excludes, pinned CDN versions, no runtime DDL, `chain_type` (not `type`), no guessed price fallbacks, case-preserved Solana signatures, a current `solana.bundle.js`, SOL mainnet still gated, and the Solana unit tests. It must end with `check.sh: 0 errors`. Needs `php` and `node` on PATH.
 
 ## Production deploy (SiteGround)
 
 1. Back up the database.
-2. Run `craft/database/migrations/2026-12-12-fix-deployments-and-fees.sql` (safe to re-run), then `craft/database/seed-data.sql`, in phpMyAdmin or Site Tools.
+2. Run `craft/database/migrations/2026-12-12-fix-deployments-and-fees.sql`, then `craft/database/migrations/2026-12-12-solana-devnet.sql` (both safe to re-run), then `craft/database/seed-data.sql`, in phpMyAdmin or Site Tools.
 3. In admin settings, set `fees_wallet_evm` and the Infura key.
 4. From `craft` on Windows, run `upload-and-refresh.cmd`. It uploads over SSH (key at `%USERPROFILE%\.ssh\id_ed25519`), skips secrets, dumps, Docker files and `*.md`, and purges the SiteGround cache.
 5. First deploy, or after a dependency change: on the server run `composer install --no-dev` inside `craft/`. `vendor/` is not in git or the upload; PDF and email need it.

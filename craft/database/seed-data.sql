@@ -76,7 +76,9 @@ ON DUPLICATE KEY UPDATE
 -- gas_estimate: units of gas needed to deploy the contract.
 --   BasicERC20     ≈ 1 800 000 gas  (measured from bytecode size ~6 765 bytes)
 --   BasicReflection≈ 2 100 000 gas  (measured from bytecode size ~7 549 bytes)
---   Solana tokens  use lamports; gas_estimate here = lamport fee estimate (~10 000)
+--   Solana tokens  use lamports; gas_estimate = rent-exempt mint + owner token account + tx fees
+--                  (SPL 3 510 880, Token-2022 with fee + metadata 6 232 240). Advanced/Premium
+--                  Solana templates need custom programs and stay COMING_SOON.
 --
 -- bytecode_path / abi_path: relative to ABSPATH (i.e. relative to craft/ parent).
 -- form_options: stored as JSON string (mirrors the json-options/ file contents).
@@ -395,7 +397,7 @@ ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
 INSERT INTO available_contracts
     (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path, deployment_cost_estimate, gas_estimate, status, training_guide_text)
 VALUES
-('SOL', 'BASIC', 'BASIC_SPL_TOKEN', 'SplToken', '{}', '', '', '~$0.01', 10000, 'ACTIVE',
+('SOL', 'BASIC', 'BASIC_SPL_TOKEN', 'SplToken', '{}', '', '', '~0.0035 SOL', 3510880, 'ACTIVE',
  '{"steps":["Deploy your SPL token","Add to Raydium liquidity pool","Market your token"]}')
 AS new
 ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
@@ -403,7 +405,7 @@ ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
 INSERT INTO available_contracts
     (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path, deployment_cost_estimate, gas_estimate, status, training_guide_text)
 VALUES
-('SOL', 'BASIC', 'BASIC_TOKEN_2022', 'Token2022', '{}', '', '', '~$0.01', 10000, 'ACTIVE',
+('SOL', 'BASIC', 'BASIC_TOKEN_2022', 'Token2022', '{}', '', '', '~0.0062 SOL', 6232240, 'ACTIVE',
  '{"steps":["Deploy your Token-2022","Configure transfer fee","Market your token"]}')
 AS new
 ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
@@ -411,16 +413,16 @@ ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
 INSERT INTO available_contracts
     (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path, deployment_cost_estimate, gas_estimate, status, training_guide_text)
 VALUES
-('SOLDEV', 'BASIC', 'BASIC_SPL_TOKEN', 'SplToken', '{}', '', '', 'Free (devnet)', 10000, 'ACTIVE',
- '{"steps":["Test your SPL token on devnet"]}')
+('SOLDEV', 'BASIC', 'BASIC_SPL_TOKEN', 'SplToken', '{}', '', '', 'Free (devnet SOL)', 3510880, 'ACTIVE',
+ '{"steps":["Get free Devnet SOL at faucet.solana.com","Create your SPL token on Solana Devnet","View it on Solana Explorer (devnet)"]}')
 AS new
 ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
 
 INSERT INTO available_contracts
     (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path, deployment_cost_estimate, gas_estimate, status, training_guide_text)
 VALUES
-('SOLDEV', 'BASIC', 'BASIC_TOKEN_2022', 'Token2022', '{}', '', '', 'Free (devnet)', 10000, 'ACTIVE',
- '{"steps":["Test your Token-2022 on devnet"]}')
+('SOLDEV', 'BASIC', 'BASIC_TOKEN_2022', 'Token2022', '{}', '', '', 'Free (devnet SOL)', 6232240, 'ACTIVE',
+ '{"steps":["Get free Devnet SOL at faucet.solana.com","Create your Token-2022 on Solana Devnet","View it on Solana Explorer (devnet)"]}')
 AS new
 ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
 
@@ -429,7 +431,7 @@ ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
 INSERT INTO available_contracts
     (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path, deployment_cost_estimate, gas_estimate, status, training_guide_text)
 VALUES
-('SOL', 'ADVANCED', 'ADVANCED_SPL_TOKEN', 'SplToken', '{}', '', '', '~$0.01', 10000, 'ACTIVE',
+('SOL', 'ADVANCED', 'ADVANCED_SPL_TOKEN', 'SplToken', '{}', '', '', '~$0.01', 10000, 'COMING_SOON',
  '{"steps":["Deploy advanced SPL token","Set transfer fee","Market your token"]}')
 AS new
 ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
@@ -437,7 +439,7 @@ ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
 INSERT INTO available_contracts
     (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path, deployment_cost_estimate, gas_estimate, status, training_guide_text)
 VALUES
-('SOL', 'ADVANCED', 'ADVANCED_TOKEN_2022', 'Token2022Advanced', '{}', '', '', '~$0.01', 10000, 'ACTIVE',
+('SOL', 'ADVANCED', 'ADVANCED_TOKEN_2022', 'Token2022Advanced', '{}', '', '', '~$0.01', 10000, 'COMING_SOON',
  '{"steps":["Deploy Token-2022 with extensions","Configure confidential transfers","Market your token"]}')
 AS new
 ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
@@ -447,7 +449,7 @@ ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
 INSERT INTO available_contracts
     (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path, deployment_cost_estimate, gas_estimate, status, training_guide_text)
 VALUES
-('SOL', 'PREMIUM', 'PREMIUM_SPL_TOKEN', 'SplTokenPremium', '{}', '', '', '~$0.02', 15000, 'ACTIVE',
+('SOL', 'PREMIUM', 'PREMIUM_SPL_TOKEN', 'SplTokenPremium', '{}', '', '', '~$0.02', 15000, 'COMING_SOON',
  '{"steps":["Deploy premium SPL token","Set up governance","Configure yield","Market your token"]}')
 AS new
 ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
@@ -455,7 +457,7 @@ ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
 INSERT INTO available_contracts
     (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path, deployment_cost_estimate, gas_estimate, status, training_guide_text)
 VALUES
-('SOL', 'PREMIUM', 'PREMIUM_TOKEN_2022', 'Token2022Premium', '{}', '', '', '~$0.02', 15000, 'ACTIVE',
+('SOL', 'PREMIUM', 'PREMIUM_TOKEN_2022', 'Token2022Premium', '{}', '', '', '~$0.02', 15000, 'COMING_SOON',
  '{"steps":["Deploy premium Token-2022","Configure governance and yield","Set transfer fee","Market your token"]}')
 AS new
 ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;

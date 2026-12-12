@@ -5,6 +5,23 @@
  * The `signer` object is created on-demand and stored, then passed to the deployment manager.
  */
 
+/** Largest u64 token amount (Solana). */
+const CC_U64_MAX = 18446744073709551615n;
+
+/** True when supply × 10^decimals fits a u64 (supply: positive integer string, decimals 0-9). */
+function ccSupplyFitsU64(supply, decimals) {
+    const d = Number(decimals);
+    if (!/^[1-9][0-9]*$/.test(String(supply)) || !Number.isInteger(d) || d < 0 || d > 9) return false;
+    return BigInt(supply) * 10n ** BigInt(d) <= CC_U64_MAX;
+}
+
+/** Explorer link for an address/tx; appends the chain's suffix (?cluster=devnet on Solana Devnet). */
+function ccExplorerUrl(chainId, kind, id) {
+    const chain = window.CoinCrafterData?.chains?.[chainId];
+    if (!chain?.explorer_url || !id) return '#';
+    return chain.explorer_url.replace(/\/+$/, '') + '/' + kind + '/' + encodeURIComponent(id) + (chain.explorer_suffix || '');
+}
+
 class CoinCrafterFrontend {
     constructor() {
         this.selectedChain = null;
@@ -124,6 +141,12 @@ class CoinCrafterFrontend {
         const tooltipText = this._getTooltipText(field.id);
         const tooltip = tooltipText ? `<span class="ms-1" data-bs-toggle="tooltip" title="${tooltipText}"><i class="fas fa-circle-question"></i></span>` : '';
 
+        if (field.type === 'note') {
+            // Read-only guidance (no input, nothing submitted).
+            return `<div class="mb-3"><div class="form-label">${field.label}</div>`
+                + `<div class="alert alert-info small py-2 mb-0" id="${id}" role="note"><i class="fas fa-circle-info me-1"></i>${field.description || ''}</div></div>`;
+        }
+
         html += `<label for="${id}" class="form-label">${field.label}${tooltip}</label>`;
 
         switch (field.type) {
@@ -150,6 +173,9 @@ class CoinCrafterFrontend {
                     >
                     <div class="invalid-feedback">${field.error_message || `Please provide a valid ${field.label.toLowerCase()}.`}</div>
                 `;
+                if (field.description) {
+                    html += `<small class="form-text text-muted">${field.description}</small>`;
+                }
                 break;
             case 'select':
                 html += `
@@ -158,12 +184,14 @@ class CoinCrafterFrontend {
                 `;
                 if (field.options && Array.isArray(field.options)) {
                     field.options.forEach(option => {
-                        html += `<option value="${option.value}">${option.label}</option>`;
+                        const selected = field.default !== undefined && String(field.default) === String(option.value) ? ' selected' : '';
+                        html += `<option value="${option.value}"${selected}>${option.label}</option>`;
                     });
                 }
                 html += `
                     </select>
                     <div class="invalid-feedback">${field.error_message || `Please select a ${field.label.toLowerCase()}.`}</div>
+                    <small class="form-text text-muted" id="${id}_help">${field.description || ''}</small>
                 `;
                 break;
             case 'radio':
@@ -234,6 +262,7 @@ class CoinCrafterFrontend {
             'governance_tax': 'Select a governance tax percentage.',
             'yield_tax': 'Select a yield tax percentage.',
             'transfer_fee': 'Select a transfer fee percentage.',
+            'decimals': 'Places after the decimal point (0-9, default 6). Initial supply × 10^decimals must fit in a u64.',
             'owner_wallet': 'Enter a valid Ethereum address (0x followed by 40 hexadecimal characters).',
             'marketing_wallet': 'Enter a valid Ethereum address (0x followed by 40 hexadecimal characters).',
             'liquidity_wallet': 'Enter a valid Ethereum address (0x followed by 40 hexadecimal characters).',
@@ -274,8 +303,17 @@ class CoinCrafterFrontend {
                         initialSupplyInput.readOnly = true;
                         initialSupplyInput.value = e.target.value;
                     }
+                    this._applySupplyGuard(prefix);
                 });
             });
+        }
+
+        // Solana: initial supply × 10^decimals must fit in a u64.
+        const decimalsSelect = document.getElementById(`${prefix}decimals`);
+        if (decimalsSelect) {
+            decimalsSelect.addEventListener('change', () => this._applySupplyGuard(prefix));
+            initialSupplyInput?.addEventListener('input', () => this._applySupplyGuard(prefix));
+            this._applySupplyGuard(prefix);
         }
 
         document.querySelectorAll('#tokenConfigForm input, #tokenConfigForm select, #tokenConfigForm input[type="checkbox"]').forEach(input => {
@@ -299,6 +337,53 @@ class CoinCrafterFrontend {
         // Initialize Bootstrap tooltips for form fields
         const tooltipTriggerList = document.querySelectorAll('#dynamicFormContainer [data-bs-toggle="tooltip"]');
         tooltipTriggerList.forEach(tooltipTriggerEl => new bootstrap.Tooltip(tooltipTriggerEl));
+    }
+
+    /**
+     * Solana u64 guard: marks the supply and decimals fields invalid when
+     * supply × 10^decimals > 18,446,744,073,709,551,615. Returns true when it fits.
+     */
+    _applySupplyGuard(prefix) {
+        const decimalsSelect = document.getElementById(`${prefix}decimals`);
+        const supplyInput = document.getElementById(`${prefix}initial_supply`);
+        if (!decimalsSelect || !supplyInput) return true;
+        const decimals = decimalsSelect.value;
+        const supply = supplyInput.value;
+        const fits = !supply || !/^[1-9][0-9]*$/.test(supply) || decimals === '' || ccSupplyFitsU64(supply, decimals);
+        const message = fits ? '' : 'Initial supply × 10^decimals is larger than Solana allows. Lower the supply or the decimals.';
+        decimalsSelect.setCustomValidity(message);
+        supplyInput.setCustomValidity(message);
+        const help = document.getElementById(`${prefix}decimals_help`);
+        if (help && decimals !== '') {
+            const max = CC_U64_MAX / (10n ** BigInt(decimals));
+            help.textContent = `Max supply at ${decimals} decimals: ${max.toLocaleString('en-US')}`;
+            help.classList.toggle('text-danger', !fits);
+            help.classList.toggle('text-muted', fits);
+        }
+        return fits;
+    }
+
+    /**
+     * Loads craft/assets/js/solana.bundle.js once (only for Solana chains).
+     */
+    ensureSolanaBundle() {
+        if (window.CoinCrafterSolana) return Promise.resolve(window.CoinCrafterSolana);
+        if (!this._solanaBundlePromise) {
+            this._solanaBundlePromise = new Promise((resolve, reject) => {
+                const script = document.createElement('script');
+                script.src = window.CoinCrafterData.solana_bundle_url;
+                script.async = true;
+                script.onload = () => window.CoinCrafterSolana
+                    ? resolve(window.CoinCrafterSolana)
+                    : reject(new Error('Solana library did not initialize'));
+                script.onerror = () => {
+                    this._solanaBundlePromise = null;
+                    reject(new Error('Could not load the Solana library. Check your connection and try again.'));
+                };
+                document.head.appendChild(script);
+            });
+        }
+        return this._solanaBundlePromise;
     }
 
     /**
@@ -338,7 +423,7 @@ class CoinCrafterFrontend {
 
         if (metaMaskBtn && phantomBtn) {
             metaMaskBtn.disabled = chainType !== 'EVM' || !window.ethereum;
-            // Solana is "coming soon": keep Phantom disabled until the mint flow is rebuilt.
+            // Solana mainnet stays "coming soon"; Solana Devnet is live.
             const comingSoon = !!window.CoinCrafterData.chains[this.selectedChain]?.coming_soon;
             phantomBtn.disabled = comingSoon || chainType !== 'SOLANA' || !window.solana?.isPhantom;
         }
@@ -467,6 +552,15 @@ class CoinCrafterFrontend {
         const chainData = window.CoinCrafterData.chains[this.selectedChain];
         if (chainData) {
             document.getElementById('chainDescription').textContent = chainData.friendly_text || 'Selected blockchain.';
+            const faucetTip = document.getElementById('chainFaucetTip');
+            if (faucetTip) {
+                faucetTip.classList.toggle('d-none', !chainData.faucet_url);
+                const faucetLink = document.getElementById('chainFaucetLink');
+                if (faucetLink && chainData.faucet_url) faucetLink.href = chainData.faucet_url;
+            }
+            if (chainData.chain_type === 'SOLANA' && !chainData.coming_soon) {
+                this.ensureSolanaBundle().catch(err => this.showToast('error', err.message));
+            }
             document.getElementById('pageTitle').innerHTML = `<i class="fa-regular fa-paper-plane"></i> Create Your Token on: ${chainData.name}`;
             this.updateWalletDetection();
         }
@@ -546,6 +640,8 @@ class CoinCrafterFrontend {
         }
 
         form.classList.add('was-validated');
+        const decimalsField = form.querySelector('[name="decimals"]');
+        if (decimalsField) this._applySupplyGuard(decimalsField.id.replace(/decimals$/, ''));
 
         if (form.checkValidity()) {
             this.showStep(5);
@@ -606,7 +702,9 @@ class CoinCrafterFrontend {
                 tier_id: this.selectedTier.id,
                 template_id: this.selectedContractTemplateId
             });
-            gasEstimateEl.textContent = `${result.gas_estimate} gas (~$${result.gas_cost_usd})`;
+            gasEstimateEl.textContent = result.unit === 'lamports'
+                ? `~${result.gas_cost_native} SOL for rent + network fees (~$${result.gas_cost_usd})`
+                : `${result.gas_estimate} gas (~$${result.gas_cost_usd})`;
         } catch (error) {
             gasEstimateEl.textContent = 'Could not estimate costs.';
         }

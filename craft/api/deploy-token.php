@@ -11,9 +11,13 @@
  *
  * The platform fee is quoted, stored and verified on the server. The browser
  * only pays the quoted amount to the quoted wallet and reports the tx hash.
+ *
+ * EVM amounts are wei and hashes are lowercase 0x hex. Solana amounts are
+ * lamports and signatures/mints are base58, which is case-sensitive.
  */
 
 require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../includes/solana.php';
 
 header('Content-Type: application/json');
 header('Access-Control-Allow-Methods: POST, OPTIONS');
@@ -110,16 +114,24 @@ function createDeployment(PDO $pdo, array $data): array {
 
     $chain = getChain($pdo, $chainId);
     if ($chain['chain_type'] === 'SOLANA') {
-        throw new Exception('Solana deployments are coming soon. Please choose an EVM chain.');
+        if (!cc_sol_chain_enabled($chainId)) {
+            throw new Exception('Solana mainnet deployments are coming soon. Please try Solana Devnet.');
+        }
+        if (!cc_sol_template_enabled($templateId)) {
+            throw new Exception('This Solana template is coming soon.');
+        }
     }
 
     validateReferences($pdo, $chainId, $tierId, $templateId);
     validateTokenParameters($tokenName, $tokenSymbol, $totalSupply);
     validateWalletAddress($userWallet, $chain['chain_type']);
+    if ($chain['chain_type'] === 'SOLANA') {
+        validateSolanaParameters($data, $templateId, $totalSupply);
+    }
     checkRateLimit($pdo, $userWallet);
 
     $quote = quotePlatformFee($pdo, $chain, $tierId);
-    $formOptions = buildFormOptions($data);
+    $formOptions = buildFormOptions($data, $chain['chain_type']);
 
     $stmt = $pdo->prepare("
         INSERT INTO deployments (
@@ -131,7 +143,7 @@ function createDeployment(PDO $pdo, array $data): array {
     $stmt->execute([
         $userWallet, $chainId, $tierId, $templateId,
         $tokenName, $tokenSymbol, json_encode($formOptions),
-        $quote['usd'], $quote['wei'], $idempotencyKey
+        $quote['usd'], $quote['amount'], $idempotencyKey
     ]);
 
     $deploymentId = (int) $pdo->lastInsertId();
@@ -148,6 +160,8 @@ function createDeployment(PDO $pdo, array $data): array {
  */
 function deploymentState(PDO $pdo, array $deployment, array $chain): array {
     $feeRequired = !$chain['is_testnet'];
+    $isSolana = $chain['chain_type'] === 'SOLANA';
+    $amount = $feeRequired ? (string) $deployment['fee_amount'] : '0';
     return [
         'success' => true,
         'deployment_id' => (int) $deployment['id'],
@@ -157,8 +171,9 @@ function deploymentState(PDO $pdo, array $deployment, array $chain): array {
         'fee' => [
             'required' => $feeRequired,
             'usd' => (float) $deployment['platform_fee_usd'],
-            'wei' => $feeRequired ? (string) $deployment['fee_amount'] : '0',
-            'wallet' => $feeRequired ? feeWallet($pdo) : null,
+            'wei' => $isSolana ? '0' : $amount,
+            'lamports' => $isSolana ? $amount : '0',
+            'wallet' => $feeRequired ? feeWallet($pdo, $chain) : null,
             'chain_id_hex' => $chain['chain_id_hex'],
             'tx_hash' => $deployment['fee_tx_hash'],
             'verified' => !$feeRequired || !empty($deployment['fee_verified_at']),
@@ -181,18 +196,13 @@ function recordFee(PDO $pdo, array $data): array {
         return ['success' => true, 'verified' => true, 'pending' => false];
     }
 
-    $txHash = strtolower((string) ($data['fee_tx_hash'] ?? ''));
-    if (!preg_match('/^0x[0-9a-f]{64}$/', $txHash)) {
-        throw new Exception('Invalid fee transaction hash');
-    }
-    if (!empty($deployment['fee_tx_hash']) && $deployment['fee_tx_hash'] !== $txHash) {
-        throw new Exception('A different fee payment is already recorded for this deployment');
-    }
+    $txHash = normalizeTxHash((string) ($data['fee_tx_hash'] ?? ''), $chain['chain_type'], 'fee transaction hash');
 
     $stmt = $pdo->prepare('SELECT id FROM deployments WHERE fee_tx_hash = ? AND id <> ?');
     $stmt->execute([$txHash, $deployment['id']]);
-    if ($stmt->fetch()) {
-        throw new Exception('This fee transaction was already used for another deployment');
+    $reuse = cc_fee_tx_reuse_reason($deployment['fee_tx_hash'], $txHash, (bool) $stmt->fetch());
+    if ($reuse !== null) {
+        throw new Exception($reuse);
     }
 
     if (empty($deployment['fee_tx_hash'])) {
@@ -224,6 +234,11 @@ function recordFee(PDO $pdo, array $data): array {
  * Returns 'ok', 'pending', or a human-readable rejection reason.
  */
 function verifyFeeTransaction(PDO $pdo, array $chain, array $deployment, string $txHash): string {
+    if ($chain['chain_type'] === 'SOLANA') {
+        $createdAt = strtotime((string) $deployment['created_at']);
+        return cc_sol_verify_fee(solanaRpc($pdo, $chain), $txHash, $deployment['user_wallet'],
+            feeWallet($pdo, $chain), (string) $deployment['fee_amount'], $createdAt ? $createdAt - 600 : null);
+    }
     $rpc = cc_chain_rpc_url($pdo, $chain);
     $tx = cc_json_rpc($rpc, 'eth_getTransactionByHash', [$txHash]);
     $receipt = cc_json_rpc($rpc, 'eth_getTransactionReceipt', [$txHash]);
@@ -233,7 +248,7 @@ function verifyFeeTransaction(PDO $pdo, array $chain, array $deployment, string 
     if (($receipt['status'] ?? '') !== '0x1') {
         return 'transaction failed on-chain';
     }
-    if (strtolower((string) ($tx['to'] ?? '')) !== strtolower(feeWallet($pdo))) {
+    if (strtolower((string) ($tx['to'] ?? '')) !== strtolower(feeWallet($pdo, $chain))) {
         return 'payment was not sent to the platform fee wallet';
     }
     if (strtolower((string) ($tx['from'] ?? '')) !== strtolower($deployment['user_wallet'])) {
@@ -279,20 +294,23 @@ function quotePlatformFee(PDO $pdo, array $chain, string $tierId): array {
     $feeUsd = (float) $tier['platform_fee_usd'];
 
     if ($chain['is_testnet']) {
-        return ['usd' => $feeUsd, 'wei' => '0'];
+        return ['usd' => $feeUsd, 'amount' => '0'];
     }
     if ($feeUsd <= 0) {
         throw new Exception('Platform fee is not configured for this tier');
     }
 
     $price = nativePriceUsd($pdo, $chain);
+    feeWallet($pdo, $chain); // fail before the user is asked to pay
+    if ($chain['chain_type'] === 'SOLANA') {
+        return ['usd' => $feeUsd, 'amount' => cc_sol_quote_lamports($feeUsd, $price)];
+    }
     $gwei = (int) round($feeUsd / $price * 1e9);
     if ($gwei <= 0) {
         throw new Exception('Could not compute the platform fee');
     }
-    feeWallet($pdo); // fail before the user is asked to pay
 
-    return ['usd' => $feeUsd, 'wei' => $gwei . '000000000'];
+    return ['usd' => $feeUsd, 'amount' => $gwei . '000000000'];
 }
 
 function nativePriceUsd(PDO $pdo, array $chain): float {
@@ -309,6 +327,7 @@ function nativePriceUsd(PDO $pdo, array $chain): float {
         'MATIC' => 'polygon-ecosystem-token',
         'POL' => 'polygon-ecosystem-token',
         'AVAX' => 'avalanche-2',
+        'SOL' => 'solana',
     ];
     $coinId = $coinIds[strtoupper($chain['native_token'])] ?? null;
     if ($coinId) {
@@ -324,7 +343,14 @@ function nativePriceUsd(PDO $pdo, array $chain): float {
     throw new Exception('Price feed is unavailable right now, so the fee cannot be quoted. Please try again in a few minutes.');
 }
 
-function feeWallet(PDO $pdo): string {
+function feeWallet(PDO $pdo, array $chain): string {
+    if ($chain['chain_type'] === 'SOLANA') {
+        $wallet = cc_secure_setting($pdo, 'fees_wallet_solana');
+        if (!$wallet || !cc_sol_is_address($wallet) || $wallet === '11111111111111111111111111111111') {
+            throw new Exception('Platform fee wallet is not configured. Please contact support.');
+        }
+        return $wallet;
+    }
     $wallet = cc_secure_setting($pdo, 'fees_wallet_evm');
     if (!$wallet || !preg_match('/^0x[a-fA-F0-9]{40}$/', $wallet) || preg_match('/^0x0{40}$/', $wallet)) {
         throw new Exception('Platform fee wallet is not configured. Please contact support.');
@@ -355,16 +381,12 @@ function updateDeployment(PDO $pdo, array $data): array {
         $values[] = $contractAddress;
     }
     if (isset($data['transaction_hash'])) {
-        $txHash = strtolower(InputSanitizer::sanitizeString($data['transaction_hash']));
-        if (!preg_match('/^0x[0-9a-f]{64}$/', $txHash)) {
-            throw new Exception('Invalid transaction hash');
-        }
         $fields[] = 'transaction_hash = ?';
-        $values[] = $txHash;
+        $values[] = normalizeTxHash((string) $data['transaction_hash'], $chain['chain_type'], 'transaction hash');
     }
-    if (isset($data['donation_tx_hash'])) {
+    if (isset($data['donation_tx_hash']) && $data['donation_tx_hash'] !== '') {
         $fields[] = 'donation_tx_hash = ?';
-        $values[] = InputSanitizer::sanitizeString($data['donation_tx_hash']);
+        $values[] = normalizeTxHash((string) $data['donation_tx_hash'], $chain['chain_type'], 'donation transaction hash');
     }
     if (isset($data['gas_used'])) {
         $fields[] = 'gas_used = ?';
@@ -390,7 +412,14 @@ function updateDeployment(PDO $pdo, array $data): array {
             throw new Exception('Invalid status');
         }
         if ($status === 'SUCCESS') {
-            assertDeploymentSucceeded($pdo, $chain, $deployment, $data);
+            $proof = assertDeploymentSucceeded($pdo, $chain, $deployment, $data);
+            if ($proof !== null) {
+                // Solana: record what the chain says, not what the browser sent.
+                $fields[] = 'gas_used = ?';
+                $values[] = $proof['fee'];
+                $fields[] = 'block_number = ?';
+                $values[] = $proof['slot'];
+            }
             $fields[] = 'deployed_at = NOW()';
         }
         $fields[] = 'status = ?';
@@ -412,11 +441,15 @@ function updateDeployment(PDO $pdo, array $data): array {
 
 /**
  * SUCCESS requires a verified fee (mainnet) and a mined deploy tx from the
- * user's wallet that created exactly the reported contract.
+ * user's wallet that created exactly the reported contract (EVM) or mint (Solana).
+ * Returns the Solana proof (slot, fee) or null for EVM.
  */
-function assertDeploymentSucceeded(PDO $pdo, array $chain, array $deployment, array $data): void {
+function assertDeploymentSucceeded(PDO $pdo, array $chain, array $deployment, array $data): ?array {
     if (!$chain['is_testnet'] && empty($deployment['fee_verified_at'])) {
         throw new Exception('Platform fee has not been verified for this deployment');
+    }
+    if ($chain['chain_type'] === 'SOLANA') {
+        return assertSolanaMintSucceeded($pdo, $chain, $deployment, $data);
     }
     $txHash = strtolower((string) ($data['transaction_hash'] ?? $deployment['transaction_hash'] ?? ''));
     $contract = strtolower((string) ($data['contract_address'] ?? $deployment['contract_address'] ?? ''));
@@ -432,6 +465,59 @@ function assertDeploymentSucceeded(PDO $pdo, array $chain, array $deployment, ar
         || strtolower((string) ($receipt['from'] ?? '')) !== strtolower($deployment['user_wallet'])) {
         throw new Exception('Deployment transaction does not match this deployment');
     }
+    return null;
+}
+
+function assertSolanaMintSucceeded(PDO $pdo, array $chain, array $deployment, array $data): array {
+    $signature = (string) ($data['transaction_hash'] ?? $deployment['transaction_hash'] ?? '');
+    $mint = (string) ($data['contract_address'] ?? $deployment['contract_address'] ?? '');
+    if (!cc_sol_is_signature($signature) || !cc_sol_is_address($mint)) {
+        throw new Exception('Transaction signature and mint address are required for a successful deployment');
+    }
+    $options = json_decode((string) $deployment['form_options'], true) ?: [];
+    $decimals = (int) ($options['decimals'] ?? -1);
+    $expect = [
+        'user_wallet' => $deployment['user_wallet'],
+        'template_id' => $deployment['template_id'],
+        'decimals' => $decimals,
+        'supply_base' => cc_sol_base_units((string) ($options['total_supply'] ?? '0'), max(0, $decimals)),
+        'transfer_fee_bps' => isset($options['transfer_fee']) ? (int) round(((float) $options['transfer_fee']) * 100) : null,
+        'name' => $deployment['token_name'],
+        'symbol' => $deployment['token_symbol'],
+    ];
+    $result = cc_sol_verify_mint(solanaRpc($pdo, $chain), $signature, $mint, $expect);
+    if (!$result['ok']) {
+        if ($result['reason'] === 'pending') {
+            throw new Exception('Mint transaction is not confirmed yet');
+        }
+        throw new Exception('Mint transaction does not match this deployment: ' . $result['reason']);
+    }
+    return $result;
+}
+
+/** JSON-RPC callable for a Solana chain, in the shape includes/solana.php expects. */
+function solanaRpc(PDO $pdo, array $chain): callable {
+    $url = cc_chain_rpc_url($pdo, $chain);
+    return fn(string $method, array $params) => cc_json_rpc($url, $method, $params);
+}
+
+/**
+ * Validated tx hash for storage. EVM: lowercase 0x hex. Solana: base58 signature,
+ * case preserved (lowercasing a base58 string changes the value).
+ */
+function normalizeTxHash(string $hash, string $chainType, string $label): string {
+    $hash = trim($hash);
+    if ($chainType === 'SOLANA') {
+        if (!cc_sol_is_signature($hash)) {
+            throw new Exception('Invalid Solana ' . $label);
+        }
+        return $hash;
+    }
+    $hash = strtolower($hash);
+    if (!preg_match('/^0x[0-9a-f]{64}$/', $hash)) {
+        throw new Exception('Invalid ' . $label);
+    }
+    return $hash;
 }
 
 function getDeployment(PDO $pdo, array $data): array {
@@ -528,14 +614,36 @@ function validateWalletAddress(string $address, string $chainType): void {
     }
 }
 
-function buildFormOptions(array $data): array {
+/** Solana decimals from the request: a single digit 0-9 (required). */
+function solanaDecimals(array $data): int {
+    $raw = trim((string) ($data['decimals'] ?? ''));
+    if (!preg_match('/^[0-9]$/', $raw)) {
+        throw new Exception('Decimals must be a whole number from 0 to 9');
+    }
+    return (int) $raw;
+}
+
+function validateSolanaParameters(array $data, string $templateId, string $totalSupply): void {
+    $decimals = solanaDecimals($data);
+    if (!cc_sol_supply_fits_u64($totalSupply, $decimals)) {
+        throw new Exception('Initial supply × 10^decimals is larger than Solana allows (18,446,744,073,709,551,615). Lower the supply or the decimals.');
+    }
+    if ($templateId === 'BASIC_TOKEN_2022') {
+        $fee = (string) ($data['transfer_fee'] ?? '');
+        if (!preg_match('/^(10|[0-9])(\.5|\.0)?$/', $fee) || (float) $fee < 0.5 || (float) $fee > 10) {
+            throw new Exception('Transfer fee must be between 0.5% and 10%');
+        }
+    }
+}
+
+function buildFormOptions(array $data, string $chainType): array {
     $options = [
         'total_supply' => $data['total_supply'],
-        'decimals' => intval($data['decimals'] ?? 18),
+        'decimals' => $chainType === 'SOLANA' ? solanaDecimals($data) : intval($data['decimals'] ?? 18),
     ];
     $contractFields = [
         'reflection_tax', 'marketing_tax', 'liquidity_tax', 'burn_tax', 'dividend_tax',
-        'buyback_tax', 'governance_tax', 'yield_tax',
+        'buyback_tax', 'governance_tax', 'yield_tax', 'transfer_fee',
         'marketing_wallet', 'liquidity_wallet', 'development_wallet', 'founder_wallet',
         'tax_wallet', 'reserve_wallet', 'treasury_wallet', 'staking_wallet',
         'pausable', 'donation_percent'

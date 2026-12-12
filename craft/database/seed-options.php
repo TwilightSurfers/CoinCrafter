@@ -67,7 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['seed_options'])) {
             ['BNBTEST', 'BNB Smart Chain', 'BNB Testnet', 'https://data-seed-prebsc-1-s1.binance.org:8545/', 'https://testnet.bscscan.com', '0x61', 'BNB', 'ACTIVE', 'EVM', 1],
             ['FUJI', 'Fuji', 'Avalanche Testnet', 'https://api.avax-test.network/ext/bc/C/rpc', 'https://testnet.snowtrace.io', '0xa869', 'AVAX', 'ACTIVE', 'EVM', 1],
             ['SOL', 'Solana', 'A high-throughput, low-cost blockchain', 'https://api.mainnet-beta.solana.com', 'https://explorer.solana.com', '0x0', 'SOL', 'ACTIVE', 'SOLANA', 0],
-            ['SOLDEV', 'Solana Devnet', 'Solana Devnet', 'https://api.devnet.solana.com', 'https://explorer.solana.com/?cluster=devnet', '0x0', 'SOL', 'ACTIVE', 'SOLANA', 1]
+            ['SOLDEV', 'Solana Devnet', 'Solana Devnet', 'https://api.devnet.solana.com', 'https://explorer.solana.com', '0x0', 'SOL', 'ACTIVE', 'SOLANA', 1]
         ];
 
         $stmt = $pdo->prepare("INSERT INTO chains (id, name, friendly_text, rpc_url, explorer_url, chain_id_hex, native_token, status, chain_type, is_testnet) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");

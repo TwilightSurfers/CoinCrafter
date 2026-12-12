@@ -68,6 +68,38 @@
       "column": "right"
     },
     {
+      "id": "decimals",
+      "label": "Decimals",
+      "label_for": "decimals",
+      "type": "select",
+      "required": true,
+      "default": "6",
+      "options": [
+        { "value": "0", "label": "0" },
+        { "value": "1", "label": "1" },
+        { "value": "2", "label": "2" },
+        { "value": "3", "label": "3" },
+        { "value": "4", "label": "4" },
+        { "value": "5", "label": "5" },
+        { "value": "6", "label": "6 (default)" },
+        { "value": "7", "label": "7" },
+        { "value": "8", "label": "8" },
+        { "value": "9", "label": "9" }
+      ],
+      "tooltip": "Places after the decimal point (0-9, default 6). Initial supply × 10^decimals must fit in a u64: 18,446,744,073,709,551,615.",
+      "error_message": "Initial supply × 10^decimals must be at most 18,446,744,073,709,551,615. Lower the supply or the decimals.",
+      "group": "Basic Settings",
+      "column": "left"
+    },
+    {
+      "id": "t22_metadata_note",
+      "label": "Name & symbol storage",
+      "type": "note",
+      "description": "Token-2022 stores your name & symbol on-chain, on the mint itself (MetadataPointer + TokenMetadata extensions). No Metaplex needed.",
+      "group": "Basic Settings",
+      "column": "right"
+    },
+    {
       "id": "transfer_fee",
       "label": "Transfer Fee (%)",
       "label_for": "transfer_fee",

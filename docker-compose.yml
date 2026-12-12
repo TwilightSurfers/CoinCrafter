@@ -38,7 +38,8 @@ services:
     volumes:
       - ./craft/database/schema-safe.sql:/docker-entrypoint-initdb.d/01-schema-safe.sql:ro
       - ./craft/database/migrations/2026-12-12-fix-deployments-and-fees.sql:/docker-entrypoint-initdb.d/02-migration-2026-12-12.sql:ro
-      - ./craft/database/seed-data.sql:/docker-entrypoint-initdb.d/03-seed-data.sql:ro
+      - ./craft/database/migrations/2026-12-12-solana-devnet.sql:/docker-entrypoint-initdb.d/03-migration-2026-12-12-solana.sql:ro
+      - ./craft/database/seed-data.sql:/docker-entrypoint-initdb.d/04-seed-data.sql:ro
       - db_data:/var/lib/mysql
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-ucoincrafter", "-pcoincrafter-local"]

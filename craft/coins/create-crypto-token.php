@@ -17,6 +17,7 @@ require_once '../config.php';
 require_once '../classes/InputSanitizer.php';
 require_once '../classes/SecurityManager.php';
 require_once '../classes/CSRFProtection.php';
+require_once '../includes/solana.php';
 
 session_start();
 
@@ -42,11 +43,14 @@ $pdo = new PDO(
 $stmt = $pdo->prepare("SELECT id, name, friendly_text, rpc_url, native_token, chain_type, is_testnet, explorer_url, chain_id_hex FROM chains WHERE status = 'ACTIVE' ORDER BY name");
 $stmt->execute();
 $chainsForJS = $stmt->fetchAll(PDO::FETCH_ASSOC);
-// One casing everywhere: 'EVM' | 'SOLANA'. Solana stays visible but disabled until rebuilt.
+// One casing everywhere: 'EVM' | 'SOLANA'. Solana Devnet is live; Solana mainnet
+// stays visible but disabled ("coming soon") until Devnet is signed off.
 foreach ($chainsForJS as &$chain) {
     $chain['chain_type'] = strtoupper((string) $chain['chain_type']) === 'SOLANA' ? 'SOLANA' : 'EVM';
     $chain['is_testnet'] = (bool) $chain['is_testnet'];
-    $chain['coming_soon'] = $chain['chain_type'] === 'SOLANA';
+    $chain['coming_soon'] = $chain['chain_type'] === 'SOLANA' && !cc_sol_chain_enabled($chain['id']);
+    $chain['explorer_suffix'] = cc_explorer_suffix($chain['id']);
+    $chain['faucet_url'] = ($chain['chain_type'] === 'SOLANA' && $chain['is_testnet']) ? CC_SOL_FAUCET_URL : null;
 }
 unset($chain);
 
@@ -189,6 +193,7 @@ $CoinCrafterData = [
         'error' => '/craft/api/translate-error.php',
         'pdf' => '/craft/api/generate-pdf.php'
     ],
+    'solana_bundle_url' => '/craft/assets/js/solana.bundle.js?v=' . (@filemtime(__DIR__ . '/../assets/js/solana.bundle.js') ?: $v),
     'form_options' => $allFormOptions,
     'available_contracts' => $availableContracts,
     'contract_templates' => $contractTemplatesForJS
@@ -757,6 +762,11 @@ $CoinCrafterData = [
                         <div class="row">
                             <div class="col-12 mb-4">
                                 <p>You're ready to deploy your token! Connect your wallet, then confirm the transaction to launch your token on the selected blockchain.</p>
+                                <p class="small text-muted mb-0 d-none" id="chainFaucetTip">
+                                    <i class="fas fa-faucet-drip me-1"></i>Need free Devnet SOL for fees? Get some from the
+                                    <a href="https://faucet.solana.com/" id="chainFaucetLink" target="_blank" rel="noopener">Solana Devnet faucet</a>
+                                    (paste your Phantom address, pick Devnet).
+                                </p>
                             </div>
                             <div class="col-12 mb-4">
                                 <div id="deploymentProgress" class="d-none">
@@ -1166,9 +1176,8 @@ $CoinCrafterData = [
     <script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.slim.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/js/bootstrap.bundle.min.js" integrity="sha384-WyOxWvTyr1QaMPfiPJSv76iReVthorl5uWlFtZPyK0IEB0hGzo9y5Bp9mYanr8Bu" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/ethers@6.17.0/dist/ethers.umd.min.js" integrity="sha384-lApM4ELRuFNT7NgNqnXB2zFWgSDdhVvmnOHov2DPJz/2zuNpZImXBeklFr18ilvi" crossorigin="anonymous"></script>
-    <!-- Solana is disabled ("coming soon") until the mint flow is rebuilt with the
-         Phantom wallet adapter. Its CDN scripts are intentionally not loaded:
-         @solana/spl-token ships no IIFE bundle, so that script tag 404'd. -->
+    <!-- Solana: /craft/assets/js/solana.bundle.js (local, built by scripts/build-solana-bundle.mjs)
+         is loaded on demand by frontend.js only when a Solana chain is selected. -->
     <script src="/craft/assets/js/frontend.js?v=<?php echo $v; ?>"></script>
     <script src="/craft/assets/js/deployment-manager.js?v=<?php echo $v; ?>"></script>
     <script>

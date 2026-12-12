@@ -102,7 +102,7 @@ try {
     }
 
     // Fetch chain info
-    $stmt = $pdo->prepare("SELECT native_token FROM chains WHERE id = ?");
+    $stmt = $pdo->prepare("SELECT native_token, chain_type FROM chains WHERE id = ?");
     $stmt->execute([$chainId]);
     $chainInfo = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -110,6 +110,8 @@ try {
         throw new Exception("Chain info not found for ID: $chainId", 404);
     }
     $nativeToken = $chainInfo['native_token'];
+    // Solana rows store gas_estimate as total lamports (rent-exempt accounts + tx fees).
+    $isSolana = strtoupper((string) $chainInfo['chain_type']) === 'SOLANA';
 
     // *** START FIX ***
     // Derive the CoinGecko ID using our helper function instead of a DB column
@@ -177,7 +179,7 @@ try {
     $platformFeeUSD = floatval($tier['platform_fee_usd']);
 
     $gasEstimate = intval($contract['gas_estimate']);
-    $gasCostNative = ($chainId !== 'SOL') ? ($gasEstimate * $gasPriceWei) / 1e18 : $gasEstimate / 1e9; // Note: 'SOL' is an example, use chain_type for better logic
+    $gasCostNative = $isSolana ? $gasEstimate / 1e9 : ($gasEstimate * $gasPriceWei) / 1e18;
     $gasCostUSD = $gasCostNative * $nativeTokenPriceUSD;
 
     $platformFeeNative = ($nativeTokenPriceUSD > 0) ? $platformFeeUSD / $nativeTokenPriceUSD : 0;
@@ -195,7 +197,8 @@ try {
         'gas_cost_native' => number_format($gasCostNative, 6),
         'platform_fee_usd' => number_format($platformFeeUSD, 2),
         'total_cost_usd' => number_format($totalCostUSD, 2),
-        'native_token' => $nativeToken
+        'native_token' => $nativeToken,
+        'unit' => $isSolana ? 'lamports' : 'gas'
         // *** END FIX ***
     ]);
 

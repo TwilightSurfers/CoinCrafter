@@ -1,8 +1,10 @@
 /**
- * deployment-manager.js (Version 1.6 - server-quoted, server-verified native fees)
+ * deployment-manager.js (Version 1.7 - EVM + Solana Devnet)
  * Manages token deployment, transaction handling, and success/error modal display.
- * The signer comes from frontend.js. The platform fee amount and wallet come from
- * the server (api/deploy-token.php), which also verifies the payment on-chain.
+ * The signer comes from frontend.js (ethers signer for EVM, the Phantom provider for
+ * Solana). The platform fee amount and wallet come from the server
+ * (api/deploy-token.php), which also verifies the payment and the deployment on-chain.
+ * Solana signatures and mint addresses are base58: never change their case.
  */
 
 /** Every API call goes through this base so the app works under /craft/. */
@@ -13,6 +15,8 @@ const DEFAULT_TOKEN_DECIMALS = 18;
 
 const FEE_VERIFY_ATTEMPTS = 20;
 const FEE_VERIFY_INTERVAL_MS = 3000;
+const SOLANA_SUCCESS_ATTEMPTS = 10;
+const SOLANA_SUCCESS_INTERVAL_MS = 2000;
 
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -208,44 +212,60 @@ class DeploymentManager {
             if (!this.deploymentData) throw new Error('No deployment data available');
 
             const formData = this.collectFormData();
-            if (formData.chainType === 'SOLANA') {
-                throw new Error('Solana deployments are coming soon. Please choose an EVM chain.');
+            const isSolana = formData.chainType === 'SOLANA';
+            if (isSolana && window.CoinCrafterData.chains[formData.chain_id]?.coming_soon) {
+                throw new Error('Solana mainnet deployments are coming soon. Please try Solana Devnet.');
             }
             if (!this.validateFormData(formData)) return;
 
             // Same intent => same key, so Retry resumes the existing (maybe already paid) record.
             const intent = JSON.stringify([formData.chain_id, formData.tier_id, formData.template_id,
-                formData.token_name, formData.token_symbol, formData.total_supply]);
+                formData.token_name, formData.token_symbol, formData.total_supply,
+                formData.decimals ?? null, formData.transfer_fee ?? null]);
             if (!this.idempotencyKey || this.idempotencyIntent !== intent) {
                 this.idempotencyKey = crypto.randomUUID();
                 this.idempotencyIntent = intent;
             }
 
-            await this.ensureEvmChain(formData.chain_id);
-            formData.user_wallet = await window.coinCrafterFrontend.getSigner().getAddress();
+            if (isSolana) {
+                this.solana = await window.coinCrafterFrontend.ensureSolanaBundle();
+                const provider = window.coinCrafterFrontend.getSigner();
+                if (!provider?.publicKey) throw new Error('Please connect Phantom first.');
+                formData.user_wallet = provider.publicKey.toBase58();
+            } else {
+                await this.ensureEvmChain(formData.chain_id);
+                formData.user_wallet = await window.coinCrafterFrontend.getSigner().getAddress();
+            }
 
             const record = await this.createDeploymentRecord(formData);
             this.deploymentId = record.deployment_id;
 
-            await this.payPlatformFee(record.fee, formData);
+            let finalResult;
+            if (isSolana) {
+                await this.paySolanaFee(record.fee, formData);
+                await this.deploySolanaToken(formData, record);
+                finalResult = await this.confirmSolanaDeployment(formData);
+            } else {
+                await this.payPlatformFee(record.fee, formData);
 
-            this.updateDeploymentStatus('Connecting to blockchain...', 30);
-            const resumed = record.transaction_hash
-                ? await this.resumeEVMDeployment(formData, record.transaction_hash)
-                : false;
-            if (!resumed) {
-                await this.deployEVMToken(formData);
+                this.updateDeploymentStatus('Connecting to blockchain...', 30);
+                const resumed = record.transaction_hash
+                    ? await this.resumeEVMDeployment(formData, record.transaction_hash)
+                    : false;
+                if (!resumed) {
+                    await this.deployEVMToken(formData);
+                }
+
+                finalResult = await this.updateDeploymentRecord({
+                    contract_address: formData.contract_address,
+                    transaction_hash: formData.transaction_hash,
+                    block_number: formData.block_number,
+                    gas_used: formData.gas_used,
+                    gas_price: formData.gas_price,
+                    donation_tx_hash: formData.donation_tx_hash,
+                    status: 'SUCCESS'
+                });
             }
-
-            const finalResult = await this.updateDeploymentRecord({
-                contract_address: formData.contract_address,
-                transaction_hash: formData.transaction_hash,
-                block_number: formData.block_number,
-                gas_used: formData.gas_used,
-                gas_price: formData.gas_price,
-                donation_tx_hash: formData.donation_tx_hash,
-                status: 'SUCCESS'
-            });
             finalResult.deployment = {
                 ...finalResult.deployment,
                 gas_cost_native: formData.gas_cost_native,
@@ -320,6 +340,16 @@ class DeploymentManager {
         }
         if (formData.marketing_wallet && !/^0x[a-fA-F0-9]{40}$/.test(formData.marketing_wallet)) {
             errors.push('Invalid marketing wallet address');
+        }
+        if (formData.chainType === 'SOLANA') {
+            if (!/^[0-9]$/.test(String(formData.decimals ?? ''))) {
+                errors.push('Decimals must be 0-9');
+            } else if (!ccSupplyFitsU64(formData.total_supply, formData.decimals)) {
+                errors.push('Initial supply × 10^decimals is larger than Solana allows');
+            }
+            if (formData.template_id === 'BASIC_TOKEN_2022' && !taxInRange(formData.transfer_fee)) {
+                errors.push('Invalid transfer fee percentage');
+            }
         }
 
         if (errors.length > 0) {
@@ -448,12 +478,131 @@ class DeploymentManager {
         this.updateDeploymentStatus('Contract deployed!', 80);
     }
 
+    solanaConnection(chainId) {
+        const chain = window.CoinCrafterData.chains[chainId];
+        if (!chain?.rpc_url) throw new Error('Solana RPC is not configured for this chain.');
+        return this.solana.connect(chain.rpc_url);
+    }
+
     /**
-     * Solana is disabled until the mint flow is rebuilt on the Phantom wallet adapter
-     * (the old code passed the Phantom provider where spl-token expects a Keypair).
+     * Pays the server-quoted SOL platform fee (mainnet only; Devnet is free like every
+     * testnet). The signature is recorded before broadcast, so Retry never pays twice.
      */
-    async deploySolanaToken() {
-        throw new Error('Solana deployments are coming soon. Please choose an EVM chain.');
+    async paySolanaFee(fee, formData) {
+        if (!fee.required) {
+            this.updateDeploymentStatus('Devnet: no platform fee.', 10);
+            return;
+        }
+        if (fee.verified) {
+            this.updateDeploymentStatus('Platform fee already paid.', 10);
+            return;
+        }
+        let signature = fee.tx_hash;
+        if (!signature) {
+            if (!fee.wallet || !this.solana.isAddress(fee.wallet)) {
+                throw new Error('Platform fees wallet is not configured. Please contact support.');
+            }
+            const lamports = BigInt(fee.lamports || '0');
+            if (lamports <= 0n) throw new Error('Platform fee quote is invalid. Please contact support.');
+            this.updateDeploymentStatus(`Paying platform fee (${Number(lamports) / 1e9} SOL, about $${fee.usd})...`, 5);
+            signature = await this.solana.payFee(this.solanaConnection(formData.chain_id), window.coinCrafterFrontend.getSigner(),
+                { from: formData.user_wallet, to: fee.wallet, lamports: fee.lamports },
+                (sig) => this.recordFee(sig)); // persist before broadcast
+        }
+        for (let attempt = 0; attempt < FEE_VERIFY_ATTEMPTS; attempt++) {
+            const result = await this.recordFee(signature);
+            if (result.verified) {
+                this.updateDeploymentStatus('Platform fee confirmed!', 10);
+                return;
+            }
+            await sleep(FEE_VERIFY_INTERVAL_MS);
+        }
+        throw new Error('Your fee payment is still confirming. Click Retry in a minute; you will not be charged again.');
+    }
+
+    /**
+     * Creates the SPL / Token-2022 mint with Phantom (one transaction, see
+     * scripts/solana/entry.mjs). Resumes an earlier confirmed mint instead of minting twice.
+     */
+    async deploySolanaToken(formData, record) {
+        const connection = this.solanaConnection(formData.chain_id);
+        const provider = window.coinCrafterFrontend.getSigner();
+
+        if (record.transaction_hash && record.contract_address) {
+            this.updateDeploymentStatus('Checking your earlier Solana transaction...', 35);
+            const state = await this.solana.signatureState(connection, record.transaction_hash);
+            if (state === 'confirmed') {
+                formData.transaction_hash = record.transaction_hash;
+                formData.contract_address = record.contract_address;
+                this.lastContractAddress = record.contract_address;
+                this.tokenDecimals = Number(formData.decimals);
+                this.updateDeploymentStatus('Token already created! Verifying on-chain...', 85);
+                return;
+            }
+        }
+
+        const donationWallet = window.CoinCrafterData.wallets?.donation?.solana;
+        const useDonation = formData.donation_percent > 0 && donationWallet
+            && donationWallet !== '11111111111111111111111111111111' && this.solana.isAddress(donationWallet);
+        if (formData.donation_percent > 0 && !useDonation) {
+            this.showToast('info', 'Donation wallet is not configured; skipping the donation.');
+        }
+
+        this.updateDeploymentStatus('Approve the token creation in Phantom...', 40);
+        const result = await this.solana.deployMint(connection, provider, {
+            template: formData.template_id,
+            payer: formData.user_wallet,
+            decimals: Number(formData.decimals),
+            supply: formData.total_supply,
+            name: formData.token_name,
+            symbol: formData.token_symbol,
+            transferFeePercent: formData.template_id === 'BASIC_TOKEN_2022' ? formData.transfer_fee : null,
+            donationPercent: useDonation ? formData.donation_percent : 0,
+            donationWallet: useDonation ? donationWallet : null,
+        }, async ({ signature, mint }) => {
+            // Persist before broadcast so a closed tab or Retry can resume this mint.
+            await this.apiPost('deploy-token.php', {
+                action: 'update_deployment',
+                deployment_id: this.deploymentId,
+                transaction_hash: signature,
+                contract_address: mint
+            });
+            this.updateDeploymentStatus('Sending to Solana...', 60);
+        });
+
+        formData.transaction_hash = result.signature;
+        formData.contract_address = result.mint;
+        if (result.donationAta) formData.donation_tx_hash = result.signature;
+        formData.gas_cost_native = (result.rentLamports / 1e9).toFixed(6);
+        formData.gas_cost_usd = null; // Devnet SOL has no market price
+        this.lastContractAddress = result.mint;
+        this.tokenDecimals = Number(formData.decimals);
+        this.updateDeploymentStatus('Token created! Verifying on-chain...', 85);
+    }
+
+    /**
+     * Marks the deployment SUCCESS; the server re-reads the tx and the mint from the
+     * chain. Retries briefly while the RPC catches up.
+     */
+    async confirmSolanaDeployment(formData) {
+        let lastError = null;
+        for (let attempt = 0; attempt < SOLANA_SUCCESS_ATTEMPTS; attempt++) {
+            try {
+                return await this.apiPost('deploy-token.php', {
+                    action: 'update_deployment',
+                    deployment_id: this.deploymentId,
+                    contract_address: formData.contract_address,
+                    transaction_hash: formData.transaction_hash,
+                    donation_tx_hash: formData.donation_tx_hash || '',
+                    status: 'SUCCESS'
+                });
+            } catch (error) {
+                lastError = error;
+                if (!/not confirmed yet/i.test(error.message)) throw error;
+                await sleep(SOLANA_SUCCESS_INTERVAL_MS);
+            }
+        }
+        throw lastError || new Error('Solana transaction is still confirming. Click Retry in a minute.');
     }
 
     /**
@@ -532,7 +681,7 @@ class DeploymentManager {
      * price is available; never guesses.
      */
     async convertToUSD(amount, nativeToken) {
-        const coinIds = { ETH: 'ethereum', BNB: 'binancecoin', MATIC: 'polygon-ecosystem-token', POL: 'polygon-ecosystem-token', AVAX: 'avalanche-2' };
+        const coinIds = { ETH: 'ethereum', BNB: 'binancecoin', MATIC: 'polygon-ecosystem-token', POL: 'polygon-ecosystem-token', AVAX: 'avalanche-2', SOL: 'solana' };
         const coinId = coinIds[String(nativeToken).toUpperCase()];
         if (!coinId) return null;
         try {
@@ -640,12 +789,12 @@ class DeploymentManager {
                 constructorArgsRow.style.display = 'none';
             }
 
-            document.getElementById('explorerLink').href = `${window.CoinCrafterData.chains[this.deploymentData.chain_id]?.explorer_url}/address/${d.contract_address}` || '#';
+            document.getElementById('explorerLink').href = ccExplorerUrl(this.deploymentData.chain_id, 'address', d.contract_address);
             document.getElementById('explorerName').textContent = window.CoinCrafterData.chains[this.deploymentData.chain_id]?.name || 'Block Explorer';
             document.getElementById('donationRow').style.display = d.donation_usd > 0 ? 'flex' : 'none';
             document.getElementById('donationTxRow').style.display = d.donation_tx_hash ? 'block' : 'none';
             document.getElementById('donationTxHash').value = d.donation_tx_hash || 'N/A';
-            const shareMessage = `Check out my new token: ${d.token_name} (${d.token_symbol}) on ${window.CoinCrafterData.chains[this.deploymentData.chain_id]?.name}! View it at ${window.CoinCrafterData.chains[this.deploymentData.chain_id]?.explorer_url}/address/${d.contract_address}`;
+            const shareMessage = `Check out my new token: ${d.token_name} (${d.token_symbol}) on ${window.CoinCrafterData.chains[this.deploymentData.chain_id]?.name}! View it at ${ccExplorerUrl(this.deploymentData.chain_id, 'address', d.contract_address)}`;
             document.getElementById('shareMessage').value = shareMessage;
             new bootstrap.Modal(successModalEl, { backdrop: 'static', keyboard: false }).show();
         } else if (!isSuccess && data.translation) {
@@ -784,7 +933,7 @@ class DeploymentManager {
                 });
                 this.showToast('success', 'Token added to MetaMask');
             } else if (chainType === 'SOLANA' && window.solana) {
-                this.showToast('info', 'Solana token addition not supported in this version');
+                this.showToast('info', 'Phantom lists the new token automatically once your wallet holds it (switch Phantom to Devnet for Solana Devnet tokens).');
             } else {
                 this.showToast('error', 'Wallet addition not supported for this chain');
             }
@@ -801,7 +950,7 @@ class DeploymentManager {
             const shareData = {
                 title: `Check out my new token: ${this.deploymentData.form_data.token_name}`,
                 text: `I just created ${this.deploymentData.form_data.token_name} on ${window.CoinCrafterData.chains[this.deploymentData.chain_id]?.name}!`,
-                url: `${window.CoinCrafterData.chains[this.deploymentData.chain_id]?.explorer_url}/address/${this.lastContractAddress}`
+                url: ccExplorerUrl(this.deploymentData.chain_id, 'address', this.lastContractAddress)
             };
             if (navigator.share) {
                 navigator.share(shareData);
