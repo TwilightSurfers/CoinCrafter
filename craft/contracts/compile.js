@@ -8,7 +8,7 @@
  *   contracts/evm/bytecode/<Name>_Bytecode.bin
  *
  * Usage:  node contracts/compile.js
- * Prereq: npm install solc  (already done)
+ * Prereq: cd craft && npm ci   (installs the exact solc version the pragmas pin)
  */
 
 const solc  = require('solc');
@@ -16,6 +16,10 @@ const fs    = require('fs');
 const path  = require('path');
 
 const SOLIDITY_DIR = path.join(__dirname, 'solidity');
+
+// Every .sol pins an exact pragma, and the installed solc must be that exact version,
+// so the committed bytecode is reproducible (craft/package.json pins solc to the same version).
+const SOLC_VERSION = solc.version().split('+')[0];
 const ABI_DIR      = path.join(__dirname, 'evm', 'abi');
 const BIN_DIR      = path.join(__dirname, 'evm', 'bytecode');
 
@@ -42,6 +46,11 @@ const CONTRACT_MAP = [
 
 function compileSol(solFile) {
     const source = fs.readFileSync(path.join(SOLIDITY_DIR, solFile), 'utf8');
+    const pragma = (source.match(/^pragma solidity ([^;]+);/m) || [])[1];
+    if (pragma !== SOLC_VERSION) {
+        console.error(`[ERROR] ${solFile} has "pragma solidity ${pragma};" but solc is ${SOLC_VERSION} (pin both to the same exact version)`);
+        process.exit(1);
+    }
 
     const input = {
         language: 'Solidity',
@@ -64,7 +73,12 @@ function compileSol(solFile) {
             serious.forEach(e => console.error(' ', e.formattedMessage));
             process.exit(1);
         }
-        output.errors.forEach(w => console.warn(`  [WARN] ${w.formattedMessage}`));
+        // Warnings fail the build too: the committed artifacts compile clean.
+        if (output.errors.length > 0) {
+            console.error(`\n[ERROR] Compiler warnings in ${solFile}:`);
+            output.errors.forEach(w => console.error(' ', w.formattedMessage));
+            process.exit(1);
+        }
     }
 
     return output.contracts[solFile];

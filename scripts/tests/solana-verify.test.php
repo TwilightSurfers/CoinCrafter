@@ -22,7 +22,7 @@ $SIG = '5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzr
 $SIG2 = '4sGjMW1sUnHzSxGspuhpqLDx6wiyjNtZAMdL4VZHirAn9RVZNXD8bfBn6SuA4yyLmpKDJBcDNBwKmGXVp7fsxhvB';
 
 /** Mock RPC: $map[method][firstParam] => result (missing => null). Records calls. */
-function rpc(array $map, array &$calls = null): callable {
+function rpc(array $map, ?array &$calls = null): callable {
     return function (string $method, array $params) use ($map, &$calls) {
         $calls[] = [$method, $params];
         return $map[$method][$params[0]] ?? null;

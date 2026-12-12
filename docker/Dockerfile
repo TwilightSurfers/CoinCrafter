@@ -1,5 +1,5 @@
-# Local mirror of the SiteGround stack for craft/ (PHP 8.2 + Apache).
-FROM php:8.2-apache
+# Local mirror of the SiteGround stack for craft/ (PHP 8.4 + Apache; the app supports PHP 8.3 and 8.4).
+FROM php:8.4-apache
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libpng-dev libjpeg62-turbo-dev libfreetype6-dev libonig-dev libzip-dev unzip \

@@ -1,6 +1,6 @@
 # CoinCrafter
 
-No-code token deployer. A standalone PHP 8.2 + JavaScript app served at `/craft/`. The visitor connects a wallet, picks a chain and a contract template, pays the platform fee in the chain's native coin, and deploys the token from the browser. The server quotes and verifies the fee. A PDF guide is generated after deployment. EVM chains work. Solana Devnet (`SOLDEV`) works with Phantom for Basic SPL Token and Basic Token-2022; Solana mainnet and the Advanced/Premium Solana templates are gated as "coming soon". The 6 Premium EVM templates are live and free on the 5 EVM testnets (Sepolia, Base Sepolia, BNB Testnet, Fuji, Polygon Amoy); mainnet Premium stays "coming soon".
+No-code token deployer. A standalone PHP 8.3/8.4 + JavaScript app served at `/craft/`. The visitor connects a wallet, picks a chain and a contract template, pays the platform fee in the chain's native coin, and deploys the token from the browser. The server quotes and verifies the fee. A PDF guide is generated after deployment. EVM chains work. Solana Devnet (`SOLDEV`) works with Phantom for Basic SPL Token and Basic Token-2022; Solana mainnet and the Advanced/Premium Solana templates are gated as "coming soon". The 6 Premium EVM templates are live and free on the 5 EVM testnets (Sepolia, Base Sepolia, BNB Testnet, Fuji, Polygon Amoy); mainnet Premium stays "coming soon".
 
 Layout: `craft/` is the app (`coins/` page, `api/`, `admin/`, `assets/`, `contracts/`, `database/`, `cron/`). `docker/` and `docker-compose.yml` are the local mirror. `scripts/check.sh` is the guardrail script.
 
@@ -12,7 +12,7 @@ Needs Docker Desktop running.
 docker compose up -d --build
 ```
 
-Open <http://localhost:8080/craft/>. First boot builds PHP 8.2 + Apache and a MySQL 8.4 database, then loads `schema-safe.sql`, the migrations and `seed-data.sql` (initdb steps `01`-`06` in `docker-compose.yml`; `install.php` runs the same files in the same order).
+Open <http://localhost:8080/craft/>. First boot builds PHP 8.4 + Apache and a MySQL 8.4 database, then loads `schema-safe.sql`, the migrations and `seed-data.sql` (initdb steps `01`-`06` in `docker-compose.yml`; `install.php` runs the same files in the same order).
 
 - Admin: `docker compose exec web php /usr/local/bin/create-admin.php admin <password-of-8+-chars>`, then log in at <http://localhost:8080/craft/admin/login.php>. Re-run it to reset the password. (`install.php` redirects locally because your working copy's `craft/.installed` marker is mounted in.)
 - Config: `craft/config.docker.php` is mounted as `config.php` inside the container. It reads `CC_DB_*` from the compose environment and holds no real secrets. The container uses its own `storage/` and `vendor/` volumes, so your real `craft/config.php` and `.encryption_key` are never read.
@@ -46,6 +46,8 @@ Runs `php -l` on every PHP file, `node --check` on the JS, and static guardrails
 
 ## PHP version
 
-PHP 8.2 security support ends December 31, 2026. `scripts/check.sh` (syntax and unit tests) passes on PHP 8.4, so the code is ready for PHP 8.3/8.4; switch SiteGround to one of them before then and re-test the live flow. Docker stays on `php:8.2-apache` until then so the local mirror matches SiteGround's runtime.
+PHP 8.3 or 8.4 is required (`craft/composer.json`: `"php": ">=8.3"`). PHP 8.2 security support ends December 31, 2026, so SiteGround must run 8.3 or 8.4. Docker runs `php:8.4-apache`. `composer.lock` is resolved with `config.platform.php` set to `8.3.0`, so the same `vendor/` installs on 8.3 and 8.4. `scripts/check.sh` fails on any PHP deprecation that `php -l` reports, such as PHP 8.4's implicitly nullable parameters.
+
+Solidity sources pin `pragma solidity 0.8.39;` and `craft/package.json` pins `solc` to `0.8.39`. `node craft/contracts/compile.js` refuses a mismatched compiler and treats compiler warnings as errors.
 
 Never commit `config.php`, `db-config.php`, `storage/.encryption_key` or SQL dumps. `.gitignore` and the upload excludes cover them.

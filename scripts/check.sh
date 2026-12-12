@@ -13,13 +13,30 @@ rel() { echo "${1#"$ROOT"/}"; }
 command -v php  >/dev/null || { echo "php not found";  exit 2; }
 command -v node >/dev/null || { echo "node not found"; exit 2; }
 
-echo "== php -l ($(php -r 'echo PHP_VERSION;'))"
+# php -l exits 0 on compile-time deprecations (e.g. PHP 8.4 implicitly nullable parameters),
+# so the output is checked too: any Deprecated/Warning/Notice line is a failure.
+PHP_STRICT=(php -d error_reporting=E_ALL -d display_errors=1 -d display_startup_errors=1)
+php_diag='(Deprecated|Warning|Notice|Fatal error|Parse error):'
+lint_php() {
+    local f="$1" out
+    out="$("${PHP_STRICT[@]}" -l "$f" 2>&1)" || { fail "php -l $(rel "$f"): $out"; return; }
+    if echo "$out" | grep -qE "$php_diag"; then fail "php -l $(rel "$f"): $out"; fi
+}
+echo "== php -l, E_ALL ($(php -r 'echo PHP_VERSION;'))"
 php_count=0
 while IFS= read -r -d '' f; do
     php_count=$((php_count + 1))
-    out="$(php -l "$f" 2>&1)" || fail "php -l $(rel "$f"): $out"
-done < <(find "$CRAFT" -name '*.php' -not -path '*/vendor/*' -not -path '*/node_modules/*' -print0 | sort -z)
-echo "   $php_count PHP files: no syntax errors unless listed above"
+    lint_php "$f"
+done < <(find "$CRAFT" "$ROOT/scripts" -name '*.php' -not -path '*/vendor/*' -not -path '*/node_modules/*' -print0 | sort -z)
+echo "   $php_count PHP files (craft/ + scripts/): no syntax errors or deprecations unless listed above"
+if [ -d "$CRAFT/vendor" ]; then
+    vendor_count=0
+    while IFS= read -r -d '' f; do
+        vendor_count=$((vendor_count + 1))
+        lint_php "$f"
+    done < <(find "$CRAFT/vendor" -name '*.php' -print0 | sort -z)
+    echo "   $vendor_count vendor PHP files: no syntax errors or deprecations unless listed above"
+fi
 
 echo "== node --check ($(node --version))"
 js_count=0
@@ -156,7 +173,8 @@ grep -q "cc_sol_chain_enabled" "$CRAFT/coins/create-crypto-token.php" && grep -q
 echo "   [14] SOL mainnet gated; SOLDEV live"
 
 # 15. Solana unit tests (PHP always; JS when craft/node_modules is installed).
-php "$ROOT/scripts/tests/solana-verify.test.php" >/tmp/cc-sol-php.$$ 2>&1 || { cat /tmp/cc-sol-php.$$; fail "scripts/tests/solana-verify.test.php failed"; }
+"${PHP_STRICT[@]}" "$ROOT/scripts/tests/solana-verify.test.php" >/tmp/cc-sol-php.$$ 2>&1 || { cat /tmp/cc-sol-php.$$; fail "scripts/tests/solana-verify.test.php failed"; }
+grep -qE "$php_diag" /tmp/cc-sol-php.$$ && fail "scripts/tests/solana-verify.test.php printed PHP diagnostics under E_ALL"
 echo "   [15] $(tail -1 /tmp/cc-sol-php.$$) (PHP Solana verification)"
 rm -f /tmp/cc-sol-php.$$
 if [ -d "$CRAFT/node_modules/@solana/spl-token" ]; then
@@ -217,7 +235,8 @@ grep -qF "return ['usd' => 0.0, 'amount' => '0'];" "$DEPLOY" || fail "deploy-tok
 echo "   [21] testnet deployments record \$0 platform fee"
 
 # 22. Tax-cap and RPC unit tests (PHP + JS share includes/tax-limits.php).
-php "$ROOT/scripts/tests/tax-and-rpc.test.php" >/tmp/cc-tax-php.$$ 2>&1 || { cat /tmp/cc-tax-php.$$; fail "scripts/tests/tax-and-rpc.test.php failed"; }
+"${PHP_STRICT[@]}" "$ROOT/scripts/tests/tax-and-rpc.test.php" >/tmp/cc-tax-php.$$ 2>&1 || { cat /tmp/cc-tax-php.$$; fail "scripts/tests/tax-and-rpc.test.php failed"; }
+grep -qE "$php_diag" /tmp/cc-tax-php.$$ && fail "scripts/tests/tax-and-rpc.test.php printed PHP diagnostics under E_ALL"
 echo "   [22] $(tail -1 /tmp/cc-tax-php.$$) (PHP tax cap + RPC)"
 node "$ROOT/scripts/tests/tax-cap.test.mjs" >/tmp/cc-tax-js.$$ 2>&1 || { cat /tmp/cc-tax-js.$$; fail "scripts/tests/tax-cap.test.mjs failed"; }
 echo "   [22] $(tail -1 /tmp/cc-tax-js.$$) (JS tax cap)"
@@ -231,7 +250,8 @@ fi
 if hits="$(grep -rn "pausable_option" "$CRAFT" --include='*.json' --include='*.js' --include='*.php' | grep -v -E '/(vendor|node_modules)/')"; then
     fail "pausable_option is a dead field name:"$'\n'"$hits"
 fi
-php "$ROOT/scripts/tests/forms-and-artifacts.test.php" >/tmp/cc-forms.$$ 2>&1 || { grep -v '^PASS' /tmp/cc-forms.$$; fail "scripts/tests/forms-and-artifacts.test.php failed"; }
+"${PHP_STRICT[@]}" "$ROOT/scripts/tests/forms-and-artifacts.test.php" >/tmp/cc-forms.$$ 2>&1 || { grep -v '^PASS' /tmp/cc-forms.$$; fail "scripts/tests/forms-and-artifacts.test.php failed"; }
+grep -qE "$php_diag" /tmp/cc-forms.$$ && fail "scripts/tests/forms-and-artifacts.test.php printed PHP diagnostics under E_ALL"
 echo "   [23] $(tail -1 /tmp/cc-forms.$$) (forms <-> constructors <-> artifacts)"
 rm -f /tmp/cc-forms.$$
 
@@ -296,6 +316,39 @@ ls "$CRAFT"/contracts/evm/*/EVM_Advanced_Basic_ERC20_* >/dev/null 2>&1 && fail "
 [ -e "$CRAFT/database/seed-options.php" ] && fail "database/seed-options.php is back (it wipes tables and seeds retired ids)"
 grep -qxF '*.mjs text eol=lf' "$ROOT/.gitattributes" || fail ".gitattributes is missing '*.mjs text eol=lf'"
 echo "   [29] no ADVANCED_ERC20 / legacy BASIC_REFLECTION / seed-options.php; *.mjs is LF"
+
+# 30. PHP 8.3+ only: composer.json, the lock's platform and the Docker image agree.
+#     The lock resolves for PHP 8.3.0 so the same vendor/ runs on SiteGround 8.3 or 8.4.
+grep -qE '"php": ">=8\.3"' "$CRAFT/composer.json" || fail 'craft/composer.json must require "php": ">=8.3"'
+php -r '$j = json_decode(file_get_contents($argv[1]), true); $l = json_decode(file_get_contents($argv[2]), true);
+    exit(($j["config"]["platform"]["php"] ?? "") === "8.3.0" && ($l["platform-overrides"]["php"] ?? "") === "8.3.0"
+        && ($l["platform"]["php"] ?? "") === ">=8.3" ? 0 : 1);' "$CRAFT/composer.json" "$CRAFT/composer.lock" \
+    || fail "composer.json config.platform.php and composer.lock must both pin 8.3.0 (run composer update --lock)"
+grep -qx 'FROM php:8.4-apache' "$ROOT/docker/Dockerfile" || fail "docker/Dockerfile must be FROM php:8.4-apache"
+if grep -rnE "php:8\.[0-2]-|PHP 8\.[0-2]\b" "$ROOT/docker" "$ROOT/README.md" "$ROOT/docker-compose.yml" | grep -v "security support ends"; then
+    fail "docs or Docker still name PHP 8.2 or older as the runtime"
+fi
+echo "   [30] PHP >=8.3 (composer.json + lock platform 8.3.0), Docker php:8.4-apache"
+
+# 31. No implicitly nullable parameters (deprecated in PHP 8.4), caught on any PHP version.
+if hits="$(grep -rnP 'function\s*&?\s*\w*\s*\([^)]*(?<![?|\w\\])\b(?!null\b|mixed\b)[A-Za-z_\\][\w\\]*\s+&?(\.\.\.)?\$\w+\s*=\s*null\b' "$CRAFT" "$ROOT/scripts" --include='*.php' | grep -v -E '/(vendor|node_modules)/')"; then
+    fail "implicitly nullable parameter (write ?Type \$x = null):"$'\n'"$hits"
+fi
+echo "   [31] no implicitly nullable parameters"
+
+# 32. Solidity: exact pragmas only, all equal to the solc version craft/package.json pins.
+SOLC_PIN="$(php -r '$p = json_decode(file_get_contents($argv[1]), true); echo $p["devDependencies"]["solc"] ?? "";' "$CRAFT/package.json")"
+echo "$SOLC_PIN" | grep -qxE '[0-9]+\.[0-9]+\.[0-9]+' || fail "craft/package.json must pin solc to an exact version (got '$SOLC_PIN')"
+if hits="$(grep -nE '^\s*pragma solidity' "$CRAFT"/contracts/solidity/*.sol | grep -vF "pragma solidity $SOLC_PIN;")"; then
+    fail "pragma differs from solc $SOLC_PIN (no ^, ~ or ranges):"$'\n'"$hits"
+fi
+[ "$(grep -lE '^\s*pragma solidity' "$CRAFT"/contracts/solidity/*.sol | wc -l)" -eq "$(ls "$CRAFT"/contracts/solidity/*.sol | wc -l)" ] \
+    || fail "every .sol file must declare pragma solidity $SOLC_PIN;"
+if [ -f "$CRAFT/node_modules/solc/package.json" ]; then
+    installed="$(php -r 'echo json_decode(file_get_contents($argv[1]), true)["version"];' "$CRAFT/node_modules/solc/package.json")"
+    [ "$installed" = "$SOLC_PIN" ] || fail "installed solc $installed != pinned $SOLC_PIN (cd craft && npm ci)"
+fi
+echo "   [32] pragma solidity $SOLC_PIN everywhere == pinned solc"
 
 echo
 if [ "$errors" -gt 0 ]; then

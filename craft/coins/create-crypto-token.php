@@ -4,7 +4,7 @@
  * Refactored to eliminate dependency on get-contract-data.php.
  * Uses static blockchain and contract options, loads form options from JSON files, and retains database queries for chains, tiers, and wallet settings.
  * Renders token creation interface with two-column form layout (evergrow_form.html) and tooltips (mock-7.html).
- * Located in /craft/coins/, uses MySQL 8.0.41-32 and PHP 8.2.28.
+ * Located in /craft/coins/, runs on MySQL 8 and PHP 8.3 or 8.4.
  * Fixes: Corrected Font Awesome integrity, added jQuery, fixed form_options loading.
  */
 
