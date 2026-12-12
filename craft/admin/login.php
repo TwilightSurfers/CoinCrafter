@@ -52,16 +52,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && CSRFProtection::validateToken($_POS
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Login - Coin Crafter Pro</title>
+    <link rel="icon" type="image/svg+xml" href="../assets/images/favicon.svg">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
     <link href="../assets/css/admin.css" rel="stylesheet">
 </head>
 <body>
+    <nav class="navbar navbar-dark" style="background-color: #0d6efd;">
+        <div class="container-fluid">
+            <span class="navbar-brand fw-bold mb-0">
+                <i class="fas fa-coins me-1"></i> Coin Crafter Pro
+            </span>
+            <span class="text-white-50 small">Admin Panel</span>
+        </div>
+    </nav>
     <div class="container mt-5">
         <div class="row justify-content-center">
             <div class="col-md-6">
                 <div class="card">
                     <div class="card-header">
-                        <h1 class="text-center">Admin Login</h1>
+                        <h1 class="text-center h3 mb-0"><i class="fas fa-lock me-2 text-primary"></i>Admin Login</h1>
                     </div>
                     <div class="card-body">
                         <?php if ($errors): ?>

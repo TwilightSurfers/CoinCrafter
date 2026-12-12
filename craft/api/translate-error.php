@@ -510,47 +510,52 @@ function getSeverityForErrorType($errorType) {
 }
 
 /**
+ * Look up a chain row (name, native token, type) by its real id, e.g. BASESEP.
+ */
+function getChainRow($chainId) {
+    static $cache = [];
+    global $pdo;
+    if (empty($chainId) || !isset($pdo)) return null;
+    if (!array_key_exists($chainId, $cache)) {
+        $cache[$chainId] = null;
+        try {
+            $stmt = $pdo->prepare("SELECT name, native_token, chain_type FROM chains WHERE id = ?");
+            $stmt->execute([$chainId]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            $cache[$chainId] = $row ?: null;
+        } catch (Exception $e) {
+            error_log('translate-error chain lookup failed: ' . $e->getMessage());
+        }
+    }
+    return $cache[$chainId];
+}
+
+/**
  * Get chain type (evm or solana)
  */
 function getChainType($chainId) {
     if (empty($chainId)) return 'evm';
 
-    if ($chainId === 'solana') {
-        return 'solana';
+    $row = getChainRow($chainId);
+    if ($row) {
+        return strtoupper((string) $row['chain_type']) === 'SOLANA' ? 'solana' : 'evm';
     }
-
-    // All others are EVM for now
-    return 'evm';
+    return $chainId === 'solana' ? 'solana' : 'evm';
 }
 
 /**
- * Get chain display name
+ * Get chain display name (the name users see in the chain picker)
  */
 function getChainDisplayName($chainId) {
-    $chainNames = [
-        'ethereum' => 'Ethereum',
-        'bsc' => 'BNB Smart Chain',
-        'polygon' => 'Polygon',
-        'base' => 'Base',
-        'avalanche' => 'Avalanche',
-        'solana' => 'Solana'
-    ];
-
-    return $chainNames[$chainId] ?? ucfirst($chainId);
+    $row = getChainRow($chainId);
+    if ($row) return $row['name'];
+    return $chainId === '' ? 'selected' : $chainId;
 }
 
 /**
  * Get chain native token
  */
 function getChainNativeToken($chainId) {
-    $nativeTokens = [
-        'ethereum' => 'ETH',
-        'bsc' => 'BNB',
-        'polygon' => 'MATIC',
-        'base' => 'ETH',
-        'avalanche' => 'AVAX',
-        'solana' => 'SOL'
-    ];
-
-    return $nativeTokens[$chainId] ?? 'ETH';
+    $row = getChainRow($chainId);
+    return $row ? $row['native_token'] : 'ETH';
 }

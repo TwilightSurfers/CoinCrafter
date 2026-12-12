@@ -58,6 +58,36 @@ $stmt->execute();
 $tiersArray = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 /**
+ * Contracts offered per chain + tier, straight from available_contracts (the same
+ * table api/estimate-gas.php and api/deploy-token.php validate against), so the
+ * Step 3 dropdown can never offer a combination the server rejects.
+ * Labels come from contract_templates. COMING_SOON rows are shown disabled.
+ */
+$stmt = $pdo->prepare("
+    SELECT ac.chain_id, ac.tier_id, ac.template_id, ac.status, ct.name, ct.audit_report_url
+    FROM available_contracts ac
+    JOIN chains c ON c.id = ac.chain_id AND c.status = 'ACTIVE'
+    JOIN tiers t ON t.id = ac.tier_id AND t.status = 'ACTIVE'
+    JOIN contract_templates ct ON ct.id = ac.template_id
+    WHERE ac.status IN ('ACTIVE', 'COMING_SOON')
+    ORDER BY ac.chain_id, ac.tier_id, ct.name
+");
+$stmt->execute();
+$availableContracts = [];
+$contractTemplatesForJS = [];
+foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+    $availableContracts[$row['chain_id']][$row['tier_id']][] = [
+        'id' => $row['template_id'],
+        'name' => $row['name'],
+        'status' => $row['status'],
+    ];
+    $contractTemplatesForJS[$row['template_id']] = [
+        'name' => $row['name'],
+        'audit_report_url' => $row['audit_report_url'],
+    ];
+}
+
+/**
  * Fetch wallet settings and Infura key from secure_settings
  */
 $security = new SecurityManager();
@@ -160,23 +190,8 @@ $CoinCrafterData = [
         'pdf' => '/craft/api/generate-pdf.php'
     ],
     'form_options' => $allFormOptions,
-    'contract_templates' => [
-        'BASIC_ERC20' => ['name' => 'Basic ERC20', 'tier' => 'Basic', 'platform' => 'EVM'],
-        'BASIC_REFLECTION_BASIC' => ['name' => 'Basic Reflection', 'tier' => 'Basic', 'platform' => 'EVM'],
-        'BASIC_SPL_TOKEN' => ['name' => 'SPL Token', 'tier' => 'Basic', 'platform' => 'Solana'],
-        'BASIC_TOKEN_2022' => ['name' => 'Token-2022', 'tier' => 'Basic', 'platform' => 'Solana'],
-        'ADVANCED_REFLECTION' => ['name' => 'Basic Reflection', 'tier' => 'Advanced', 'platform' => 'EVM'],
-        'ADVANCED_SPL_TOKEN' => ['name' => 'SPL Token', 'tier' => 'Advanced', 'platform' => 'Solana'],
-        'ADVANCED_TOKEN_2022' => ['name' => 'Token-2022', 'tier' => 'Advanced', 'platform' => 'Solana'],
-        'ERC_4626' => ['name' => 'ERC-4626', 'tier' => 'Premium', 'platform' => 'EVM'],
-        'EVERGROW_DIVIDENDS' => ['name' => 'EverGrow Dividends', 'tier' => 'Premium', 'platform' => 'EVM'],
-        'GOVERNANCE_YIELD' => ['name' => 'Governance + Yield', 'tier' => 'Premium', 'platform' => 'EVM'],
-        'OPENZEPPELIN_GOVERNOR' => ['name' => 'OpenZeppelin Governor', 'tier' => 'Premium', 'platform' => 'EVM'],
-        'SAFEMOON_ENHANCED' => ['name' => 'SafeMoon Enhanced', 'tier' => 'Premium', 'platform' => 'EVM'],
-        'ERC20PAUSABLE' => ['name' => 'ERC20Pausable', 'tier' => 'Premium', 'platform' => 'EVM'],
-        'PREMIUM_SPL_TOKEN' => ['name' => 'SPL Token', 'tier' => 'Premium', 'platform' => 'Solana'],
-        'PREMIUM_TOKEN_2022' => ['name' => 'Token-2022', 'tier' => 'Premium', 'platform' => 'Solana']
-    ]
+    'available_contracts' => $availableContracts,
+    'contract_templates' => $contractTemplatesForJS
 ];
 ?>
 <!DOCTYPE html>
@@ -185,6 +200,7 @@ $CoinCrafterData = [
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Coin Crafter Pro - Cryptocurrency Token Creation Platform Version 1.4</title>
+    <link rel="icon" type="image/svg+xml" href="/craft/assets/images/favicon.svg">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
     <link href="https://fonts.googleapis.com/css2?family=Arvo:wght@400;700&family=Lato:wght@400&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" integrity="sha512-Evv84Mr4kqVGRNSgIGL/F/aIDqQb7xQ2vcrdIwxfjThSH8CSR7PBEakCr51Ck+w+/U6swU2Im1vVX0SVk9ABhg==" crossorigin="anonymous" referrerpolicy="no-referrer" />
@@ -450,6 +466,12 @@ $CoinCrafterData = [
             .info-chip { font-size: 0.72rem; }
         }
         /* ─────────────────────────────────────────────────── */
+        @media (max-width: 575px) {
+            .stepper li { min-width: 0; padding: 0 1px; }
+            .stepper li .step-circle { width: 26px; height: 26px; line-height: 26px; font-size: 0.8rem; }
+            .stepper li::after { top: 12px; }
+            .stepper li .step-label { font-size: 0.62rem; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+        }
         .stepper-container::before {
             content: '';
             position: absolute;
@@ -1014,13 +1036,14 @@ $CoinCrafterData = [
                 <div class="modal-header bg-danger text-white">
                     <h5 class="modal-title" id="deploymentErrorModalLabel">
                         <i class="fas fa-exclamation-triangle me-2"></i>
-                        Deployment Failed
+                        Deployment Failed<span id="errorChainName"></span>
                     </h5>
                 </div>
                 <div class="modal-body">
                     <div class="alert alert-danger" role="alert">
                         <h6 class="alert-heading">What Happened?</h6>
                         <p class="mb-0" id="errorPlainEnglish">An error occurred during token deployment.</p>
+                        <p class="mb-0 mt-2 small fw-bold d-none" id="errorReason"></p>
                     </div>
                     <div class="card border-warning mb-3">
                         <div class="card-header bg-light">
@@ -1153,41 +1176,30 @@ $CoinCrafterData = [
          * Populate contract select options with filtering by chain and tier
          */
         document.addEventListener('DOMContentLoaded', function() {
-            const contractOptions = [
-                { value: 'BASIC_ERC20',            text: 'Basic ERC20',           tier: 'BASIC',    platform: 'EVM' },
-                { value: 'BASIC_REFLECTION_BASIC',  text: 'Basic Reflection',      tier: 'BASIC',    platform: 'EVM' },
-                { value: 'BASIC_SPL_TOKEN',          text: 'SPL Token',             tier: 'BASIC',    platform: 'Solana' },
-                { value: 'BASIC_TOKEN_2022',         text: 'Token-2022',            tier: 'BASIC',    platform: 'Solana' },
-                { value: 'ADVANCED_REFLECTION',      text: 'Advanced Reflection',   tier: 'ADVANCED', platform: 'EVM' },
-                { value: 'ADVANCED_SPL_TOKEN',       text: 'SPL Token (Advanced)',  tier: 'ADVANCED', platform: 'Solana' },
-                { value: 'ADVANCED_TOKEN_2022',      text: 'Token-2022 (Advanced)', tier: 'ADVANCED', platform: 'Solana' },
-                { value: 'ERC_4626',                 text: 'ERC-4626',              tier: 'PREMIUM',  platform: 'EVM' },
-                { value: 'EVERGROW_DIVIDENDS',       text: 'EverGrow Dividends',    tier: 'PREMIUM',  platform: 'EVM' },
-                { value: 'GOVERNANCE_YIELD',         text: 'Governance + Yield',    tier: 'PREMIUM',  platform: 'EVM' },
-                { value: 'OPENZEPPELIN_GOVERNOR',    text: 'OpenZeppelin Governor', tier: 'PREMIUM',  platform: 'EVM' },
-                { value: 'SAFEMOON_ENHANCED',        text: 'SafeMoon Enhanced',     tier: 'PREMIUM',  platform: 'EVM' },
-                { value: 'ERC20PAUSABLE',            text: 'ERC20Pausable',         tier: 'PREMIUM',  platform: 'EVM' },
-                { value: 'PREMIUM_SPL_TOKEN',        text: 'SPL Token (Premium)',   tier: 'PREMIUM',  platform: 'Solana' },
-                { value: 'PREMIUM_TOKEN_2022',       text: 'Token-2022 (Premium)',  tier: 'PREMIUM',  platform: 'Solana' }
-            ];
-
+            // Options come from window.CoinCrafterData.available_contracts (built from the
+            // database on the server): { CHAIN: { TIER: [ {id, name, status}, ... ] } }.
             window.updateContractOptions = function updateContractOptions() {
                 const $contractSelect = $('#contractSelect');
                 const selectedChain = $('#chainSelect').val();
                 const selectedTier = $('input[name="tier"]:checked').val();
-                const selectedChainType = window.CoinCrafterData.chains[selectedChain]?.chain_type;
-                $contractSelect.empty().append('<option value="" disabled selected>Select a contract</option>');
-                contractOptions.forEach(option => {
-                    if (
-                        (selectedChainType === 'SOLANA' && option.platform === 'Solana') ||
-                        (selectedChainType === 'EVM' && option.platform === 'EVM')
-                    ) {
-                        if (!selectedTier || option.tier === selectedTier) {
-                            $contractSelect.append(`<option value="${option.value}">${option.text}</option>`);
-                        }
-                    }
+                const byTier = (window.CoinCrafterData.available_contracts || {})[selectedChain] || {};
+                const tiers = selectedTier ? [selectedTier] : Object.keys(byTier);
+                let enabledCount = 0;
+                $contractSelect.empty().append($('<option>', { value: '', disabled: true, selected: true, text: 'Select a contract' }));
+                tiers.forEach(tier => {
+                    (byTier[tier] || []).forEach(option => {
+                        const comingSoon = option.status !== 'ACTIVE';
+                        if (!comingSoon) enabledCount++;
+                        $contractSelect.append($('<option>', {
+                            value: option.id,
+                            disabled: comingSoon,
+                            text: option.name + (comingSoon ? ' (coming soon)' : '')
+                        }));
+                    });
                 });
-                $('#contractHelper').text($contractSelect.find('option').length - 1 + ' contract(s) available.');
+                $('#contractHelper').text(enabledCount === 0 && selectedTier
+                    ? 'No contracts are available for this chain and tier yet.'
+                    : enabledCount + ' contract(s) available.');
                 const selectedContract = $contractSelect.val();
                 const contractData = selectedContract ? window.CoinCrafterData.contract_templates[selectedContract] : null;
                 const auditUrl = contractData?.audit_report_url || '';

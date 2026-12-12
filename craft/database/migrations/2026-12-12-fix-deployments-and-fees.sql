@@ -128,8 +128,27 @@ SELECT 'BASESEP', tier_id, template_id, contract_code, form_options, bytecode_pa
        REPLACE(CAST(training_guide_text AS CHAR), 'Base Goerli', 'Base Sepolia')
 FROM available_contracts WHERE chain_id = 'BASEGOERLI';
 
+-- --- Testnet parity: every ACTIVE contract on a mainnet is also on its testnet ---
+-- (BASESEP <- BASE, SEPOLIA <- ETH, BNBTEST <- BNB, FUJI <- AVAX). INSERT IGNORE on
+-- idx_chain_tier_template, so existing rows (and any admin edits) are never touched.
+INSERT IGNORE INTO available_contracts
+  (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path,
+   deployment_cost_estimate, gas_estimate, status, training_guide_text)
+SELECT m.testnet_id, src.tier_id, src.template_id, src.contract_code, src.form_options,
+       src.bytecode_path, src.abi_path, 'Free (testnet)', src.gas_estimate, 'ACTIVE',
+       JSON_OBJECT('steps', JSON_ARRAY(CONCAT('Test your token on ', c.name), 'Verify it on the testnet block explorer'))
+FROM (SELECT 'BASESEP' AS testnet_id, 'BASE' AS mainnet_id
+      UNION ALL SELECT 'SEPOLIA', 'ETH'
+      UNION ALL SELECT 'BNBTEST', 'BNB'
+      UNION ALL SELECT 'FUJI', 'AVAX') AS m
+JOIN chains c ON c.id = m.testnet_id
+JOIN available_contracts src ON src.chain_id = m.mainnet_id AND src.status = 'ACTIVE'
+WHERE src.template_id IS NOT NULL;
+
 -- --- Templates: no borrowed third-party audit claims ------------------------
 UPDATE contract_templates SET audit_firm = NULL, audit_date = NULL, audit_report_url = NULL;
+-- The Step 3 dropdown now takes its labels from this table.
+UPDATE contract_templates SET name = 'Advanced Reflection' WHERE id = 'ADVANCED_REFLECTION';
 
 -- --- Error translations (was INSERT IGNORE on every translate-error request) -
 INSERT IGNORE INTO error_translations (error_pattern, error_type, plain_english_message, suggested_action, priority) VALUES

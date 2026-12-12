@@ -53,7 +53,7 @@ INSERT INTO contract_templates (id, name, description, audit_firm, audit_date, a
 ('BASIC_REFLECTION_BASIC', 'Basic Reflection',       'Reflection token with liquidity, burn, and marketing taxes.', NULL, NULL, NULL),
 ('BASIC_SPL_TOKEN',        'SPL Token (Basic)',       'Solana SPL token with transfer, mint, and burn.', NULL, NULL, NULL),
 ('BASIC_TOKEN_2022',       'Token-2022 (Basic)',      'Solana Token-2022 with transfer fee and metadata extensions.', NULL, NULL, NULL),
-('ADVANCED_REFLECTION',    'Basic Reflection',        'Advanced reflection token with liquidity, burn, and marketing taxes.', NULL, NULL, NULL),
+('ADVANCED_REFLECTION',    'Advanced Reflection',     'Advanced reflection token with liquidity, burn, and marketing taxes.', NULL, NULL, NULL),
 ('ADVANCED_SPL_TOKEN',     'SPL Token (Advanced)',   'Advanced Solana SPL token with transfer fee.', NULL, NULL, NULL),
 ('ADVANCED_TOKEN_2022',    'Token-2022 (Advanced)',  'Token-2022 with transfer fee, confidential transfers, non-transferable.', NULL, NULL, NULL),
 ('ERC_4626',               'ERC-4626',               'Tokenized vault with yield tax and treasury wallet.', NULL, NULL, NULL),
@@ -175,6 +175,28 @@ VALUES
  'craft/contracts/evm/abi/EVM_Basic_Basic_ERC20_Abi.json',
  'Free (testnet)', 1800000, 'ACTIVE',
  '{"steps":["Test your token on BNB Testnet","Verify on BscScan testnet"]}')
+AS new
+ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
+
+INSERT INTO available_contracts
+    (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path, deployment_cost_estimate, gas_estimate, status, training_guide_text)
+VALUES
+('BASESEP', 'BASIC', 'BASIC_ERC20', 'BasicERC20', '{}',
+ 'craft/contracts/evm/bytecode/EVM_Basic_Basic_ERC20_Bytecode.bin',
+ 'craft/contracts/evm/abi/EVM_Basic_Basic_ERC20_Abi.json',
+ 'Free (testnet)', 1800000, 'ACTIVE',
+ '{"steps":["Test your token on Base Sepolia","Verify on Basescan testnet"]}')
+AS new
+ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
+
+INSERT INTO available_contracts
+    (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path, deployment_cost_estimate, gas_estimate, status, training_guide_text)
+VALUES
+('FUJI', 'BASIC', 'BASIC_ERC20', 'BasicERC20', '{}',
+ 'craft/contracts/evm/bytecode/EVM_Basic_Basic_ERC20_Bytecode.bin',
+ 'craft/contracts/evm/abi/EVM_Basic_Basic_ERC20_Abi.json',
+ 'Free (testnet)', 1800000, 'ACTIVE',
+ '{"steps":["Test your token on Fuji","Verify on Snowtrace testnet"]}')
 AS new
 ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
 
@@ -454,6 +476,23 @@ VALUES
 ('BNB', 'PREMIUM', 'OPENZEPPELIN_GOVERNOR','OZGovernor',         '{}', '', '', '~$1–5',   4500000, 'COMING_SOON', '{"steps":[]}'),
 ('BNB', 'PREMIUM', 'SAFEMOON_ENHANCED',    'SafeMoonEnhanced',   '{}', '', '', '~$1–5',   2500000, 'COMING_SOON', '{"steps":[]}'),
 ('BNB', 'PREMIUM', 'ERC20PAUSABLE',        'ERC20Pausable',      '{}', '', '', '~$0.50–2',2000000, 'COMING_SOON', '{"steps":[]}');
+
+-- --- Testnet parity: every ACTIVE contract on a mainnet is also on its testnet ---
+-- (BASESEP <- BASE, SEPOLIA <- ETH, BNBTEST <- BNB, FUJI <- AVAX). INSERT IGNORE on
+-- idx_chain_tier_template, so existing rows (and any admin edits) are never touched.
+INSERT IGNORE INTO available_contracts
+  (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path,
+   deployment_cost_estimate, gas_estimate, status, training_guide_text)
+SELECT m.testnet_id, src.tier_id, src.template_id, src.contract_code, src.form_options,
+       src.bytecode_path, src.abi_path, 'Free (testnet)', src.gas_estimate, 'ACTIVE',
+       JSON_OBJECT('steps', JSON_ARRAY(CONCAT('Test your token on ', c.name), 'Verify it on the testnet block explorer'))
+FROM (SELECT 'BASESEP' AS testnet_id, 'BASE' AS mainnet_id
+      UNION ALL SELECT 'SEPOLIA', 'ETH'
+      UNION ALL SELECT 'BNBTEST', 'BNB'
+      UNION ALL SELECT 'FUJI', 'AVAX') AS m
+JOIN chains c ON c.id = m.testnet_id
+JOIN available_contracts src ON src.chain_id = m.mainnet_id AND src.status = 'ACTIVE'
+WHERE src.template_id IS NOT NULL;
 
 -- ─── GAS PRICES (Bootstrap seed) ──────────────────────────────────────────────
 -- These are intentionally back-dated so estimate-gas.php treats them as stale

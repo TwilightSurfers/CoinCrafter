@@ -595,6 +595,7 @@ class DeploymentManager {
             error_code: error.code || 'UNKNOWN',
             error_type: error.name || 'Error',
             raw_error_message: error.message || 'Unknown error',
+            reason: error.shortMessage || error.message || 'Unknown error',
             transaction_hash: error.transactionHash || error.receipt?.hash || 'N/A',
             translation
         };
@@ -648,7 +649,16 @@ class DeploymentManager {
             document.getElementById('shareMessage').value = shareMessage;
             new bootstrap.Modal(successModalEl, { backdrop: 'static', keyboard: false }).show();
         } else if (!isSuccess && data.translation) {
+            const chainId = this.deploymentData?.chain_id || window.coinCrafterFrontend?.selectedChain;
+            const chainName = window.CoinCrafterData.chains[chainId]?.name || '';
+            document.getElementById('errorChainName').textContent = chainName ? ' on ' + chainName : '';
             document.getElementById('errorPlainEnglish').textContent = data.translation.plain_english || 'An error occurred during deployment.';
+            // Surface the real reason (server or wallet message) instead of burying it in Technical Details.
+            const reasonEl = document.getElementById('errorReason');
+            const reason = String(data.reason || '').trim();
+            const showReason = reason && reason !== 'Unknown error' && reason !== data.translation.plain_english;
+            reasonEl.textContent = showReason ? 'Reason: ' + reason.slice(0, 300) : '';
+            reasonEl.classList.toggle('d-none', !showReason);
             document.getElementById('errorSuggestedAction').textContent = data.translation.suggested_action || 'Please check your settings and try again.';
             document.getElementById('errorCode').textContent = data.error_code || 'UNKNOWN';
             document.getElementById('errorType').textContent = data.error_type || 'UNKNOWN';

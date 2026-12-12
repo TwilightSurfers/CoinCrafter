@@ -82,6 +82,33 @@ if hits="$(grep -nE "usd\s*\|\|\s*100|\* 100\)\.toFixed|: 100; // Default" -r "$
 fi
 echo "   [8] no guessed \$100 price fallbacks"
 
+# 9. The Step 3 contract dropdown is driven by available_contracts (per chain + tier),
+#    never by a hardcoded, chain-blind list the server can reject.
+PAGE="$CRAFT/coins/create-crypto-token.php"
+if grep -nE "contractOptions|\{ value: '(BASIC|ADVANCED|PREMIUM)_[A-Z0-9_]+'" "$PAGE"; then
+    fail "create-crypto-token.php has a hardcoded contract list (use available_contracts)"
+fi
+grep -q "FROM available_contracts" "$PAGE" \
+    || fail "create-crypto-token.php does not read available_contracts"
+grep -q "available_contracts" "$PAGE" && grep -q "CoinCrafterData.available_contracts" "$PAGE" \
+    || fail "updateContractOptions does not read CoinCrafterData.available_contracts"
+echo "   [9] contract dropdown is DB-driven (no hardcoded contractOptions)"
+
+# 10. Testnet parity: the migration and the seed both copy mainnet contracts onto every EVM testnet.
+for f in "$CRAFT/database/migrations/2026-12-12-fix-deployments-and-fees.sql" "$CRAFT/database/seed-data.sql"; do
+    for pair in "'BASESEP' AS testnet_id, 'BASE'" "'SEPOLIA', 'ETH'" "'BNBTEST', 'BNB'" "'FUJI', 'AVAX'"; do
+        grep -qF -- "$pair" "$f" || fail "$(rel "$f") missing testnet parity row: $pair"
+    done
+done
+echo "   [10] EVM testnets mirror their mainnet contracts"
+
+# 11. Every public/admin HTML page declares a favicon (no /favicon.ico 404).
+for f in "$CRAFT/coins/create-crypto-token.php" "$CRAFT/install.php" "$CRAFT"/admin/{login,dashboard,settings,deployment-history,database-management}.php; do
+    grep -q 'rel="icon"' "$f" || fail "$(rel "$f") has no <link rel=\"icon\">"
+done
+[ -f "$CRAFT/assets/images/favicon.svg" ] || fail "assets/images/favicon.svg is missing"
+echo "   [11] favicon on every page"
+
 echo
 if [ "$errors" -gt 0 ]; then
     echo "check.sh: $errors error(s)"
