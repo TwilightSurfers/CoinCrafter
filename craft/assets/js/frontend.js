@@ -550,6 +550,13 @@ class CoinCrafterFrontend {
         if (gasEstimateEl) gasEstimateEl.textContent = 'Select a contract to view.';
 
         const chainData = window.CoinCrafterData.chains[this.selectedChain];
+        // Testnets charge no platform fee: say so on the Step 2 tier cards.
+        document.querySelectorAll('.tier-fee-badge').forEach(badge => {
+            badge.textContent = chainData?.is_testnet ? 'Free on testnet' : badge.dataset.mainnetLabel;
+        });
+        document.querySelectorAll('.tier-fee-note').forEach(note => {
+            note.textContent = chainData?.is_testnet ? 'no platform fee' : 'platform fee';
+        });
         if (chainData) {
             document.getElementById('chainDescription').textContent = chainData.friendly_text || 'Selected blockchain.';
             const faucetTip = document.getElementById('chainFaucetTip');
@@ -643,6 +650,20 @@ class CoinCrafterFrontend {
         const decimalsField = form.querySelector('[name="decimals"]');
         if (decimalsField) this._applySupplyGuard(decimalsField.id.replace(/decimals$/, ''));
 
+        // EVM contracts revert when their taxes sum above 25%: stop here, before any fee.
+        const chainType = window.CoinCrafterData.chains[this.selectedChain]?.chain_type || 'EVM';
+        const taxRules = window.CoinCrafterData.tax_rules;
+        const taxFields = taxRules?.fields?.[this.selectedContractTemplateId] || [];
+        const taxError = chainType === 'EVM' && typeof ccTotalTaxError === 'function'
+            ? ccTotalTaxError(this.selectedContractTemplateId, Object.fromEntries(new FormData(form).entries()), taxRules)
+            : null;
+        taxFields.forEach(name => form.querySelector(`[name="${name}"]`)?.classList.toggle('is-invalid', !!taxError));
+        if (taxError) {
+            this.showToast('error', taxError);
+            form.querySelector(`[name="${taxFields[0]}"]`)?.focus();
+            return;
+        }
+
         if (form.checkValidity()) {
             this.showStep(5);
         } else {
@@ -702,9 +723,16 @@ class CoinCrafterFrontend {
                 tier_id: this.selectedTier.id,
                 template_id: this.selectedContractTemplateId
             });
-            gasEstimateEl.textContent = result.unit === 'lamports'
-                ? `~${result.gas_cost_native} SOL for rent + network fees (~$${result.gas_cost_usd})`
-                : `${result.gas_estimate} gas (~$${result.gas_cost_usd})`;
+            if (result.is_testnet) {
+                // Test coins are free: never show a real-money USD figure on a testnet.
+                gasEstimateEl.textContent = result.unit === 'lamports'
+                    ? `Free (devnet): ~${result.gas_cost_native} devnet SOL for rent + network fees, $0.00 platform fee`
+                    : `Free (testnet): ${result.gas_estimate} gas paid in test ${result.native_token}, $0.00 platform fee`;
+            } else {
+                gasEstimateEl.textContent = result.unit === 'lamports'
+                    ? `~${result.gas_cost_native} SOL for rent + network fees (~$${result.gas_cost_usd})`
+                    : `${result.gas_estimate} gas (~$${result.gas_cost_usd})`;
+            }
         } catch (error) {
             gasEstimateEl.textContent = 'Could not estimate costs.';
         }
@@ -857,7 +885,7 @@ class CoinCrafterFrontend {
             ETH: 'fab fa-ethereum', SEPOLIA: 'fab fa-ethereum',
             BASE: 'fab fa-ethereum', BASESEP: 'fab fa-ethereum',
             BNB: 'fas fa-link',     BNBTEST: 'fas fa-link',
-            POLY: 'fas fa-bolt',
+            POLY: 'fas fa-bolt',    AMOY: 'fas fa-bolt',
             AVAX: 'fas fa-mountain', FUJI: 'fas fa-mountain',
             SOL: 'fas fa-sun',      SOLDEV: 'fas fa-sun'
         };

@@ -33,13 +33,13 @@ Open <http://localhost:8080/craft/>. First boot builds PHP 8.2 + Apache and a My
 bash scripts/check.sh
 ```
 
-Runs `php -l` on every PHP file, `node --check` on the JS, and static guardrails: shared bootstrap, `/craft/api` paths, no CSRF tokens in logs, upload excludes, pinned CDN versions, no runtime DDL, `chain_type` (not `type`), no guessed price fallbacks, case-preserved Solana signatures, a current `solana.bundle.js`, SOL mainnet still gated, and the Solana unit tests. It must end with `check.sh: 0 errors`. Needs `php` and `node` on PATH.
+Runs `php -l` on every PHP file, `node --check` on the JS, and static guardrails: shared bootstrap, `/craft/api` paths, no CSRF tokens in logs, upload excludes, pinned CDN versions, no runtime DDL, `chain_type` (not `type`), no guessed price fallbacks, case-preserved Solana signatures, a current `solana.bundle.js`, SOL mainnet still gated, no dead RPCs or Infura key in public HTML, AMOY + POL pricing, the 25% total-tax cap (client + server), and the Solana, tax-cap and RPC unit tests. It must end with `check.sh: 0 errors`. Needs `php` and `node` on PATH.
 
 ## Production deploy (SiteGround)
 
 1. Back up the database.
-2. Run `craft/database/migrations/2026-12-12-fix-deployments-and-fees.sql`, then `craft/database/migrations/2026-12-12-solana-devnet.sql` (both safe to re-run), then `craft/database/seed-data.sql`, in phpMyAdmin or Site Tools.
-3. In admin settings, set `fees_wallet_evm` and the Infura key.
+2. Run `craft/database/migrations/2026-12-12-fix-deployments-and-fees.sql`, then `craft/database/migrations/2026-12-12-solana-devnet.sql`, then `craft/database/seed-data.sql`, then `craft/database/migrations/2026-12-12-phase1-rpcs-amoy-fees.sql` (all safe to re-run), in phpMyAdmin or Site Tools.
+3. In admin settings, set `fees_wallet_evm`. The Infura key is optional: chains default to keyless public RPCs, and a key (if set) is used server-side only for Ethereum and Sepolia.
 4. From `craft` on Windows, run `upload-and-refresh.cmd`. It uploads over SSH (key at `%USERPROFILE%\.ssh\id_ed25519`), skips secrets, dumps, Docker files and `*.md`, and purges the SiteGround cache.
 5. First deploy, or after a dependency change: on the server run `composer install --no-dev` inside `craft/`. `vendor/` is not in git or the upload; PDF and email need it.
 6. Keep `craft/cron/update-gas-prices.php` on a cron schedule. The fee quote reads its prices, and falls back to a live CoinGecko lookup only when they are older than 2 hours.

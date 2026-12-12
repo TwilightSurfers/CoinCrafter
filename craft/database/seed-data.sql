@@ -10,15 +10,16 @@
 -- ─── CHAINS ───────────────────────────────────────────────────────────────────
 INSERT INTO chains (id, name, friendly_text, rpc_url, explorer_url, chain_id_hex, native_token, status, chain_type, is_testnet) VALUES
 -- chain_type is always 'EVM' or 'SOLANA'. Testnets are flagged by is_testnet, never by chain_type.
-('ETH',       'Ethereum',           'The leading smart contract platform',        'https://mainnet.infura.io/v3/YOUR_INFURA_KEY', 'https://etherscan.io',   '0x1',     'ETH',  'ACTIVE', 'EVM',    0),
+('ETH',       'Ethereum',           'The leading smart contract platform',        'https://ethereum-rpc.publicnode.com',     'https://etherscan.io',        '0x1',     'ETH',  'ACTIVE', 'EVM',    0),
 ('BNB',       'BNB Smart Chain',    'High-speed, low-fee blockchain',             'https://bsc-dataseed.binance.org/',       'https://bscscan.com',         '0x38',    'BNB',  'ACTIVE', 'EVM',    0),
-('POLY',      'Polygon',            'A scalable Ethereum sidechain',              'https://polygon-rpc.com/',                'https://polygonscan.com',     '0x89',    'MATIC','ACTIVE', 'EVM',    0),
+('POLY',      'Polygon',            'A scalable Ethereum sidechain',              'https://polygon-bor-rpc.publicnode.com',  'https://polygonscan.com',     '0x89',    'POL',  'ACTIVE', 'EVM',    0),
 ('AVAX',      'Avalanche',          'A fast, eco-friendly blockchain',            'https://api.avax.network/ext/bc/C/rpc',   'https://snowtrace.io',        '0xa86a',  'AVAX', 'ACTIVE', 'EVM',    0),
 ('BASE',      'Base',               'A secure, low-cost Ethereum L2',             'https://mainnet.base.org',                'https://basescan.org',        '0x2105',  'ETH',  'ACTIVE', 'EVM',    0),
 ('SOL',       'Solana',             'A high-throughput, low-cost blockchain',     'https://api.mainnet-beta.solana.com',     'https://solscan.io',          '0x0',     'SOL',  'ACTIVE', 'SOLANA', 0),
 -- Testnets
-('SEPOLIA',   'Sepolia',            'Ethereum Testnet',                           'https://sepolia.infura.io/v3/YOUR_INFURA_KEY', 'https://sepolia.etherscan.io','0xaa36a7', 'ETH', 'ACTIVE', 'EVM', 1),
-('BNBTEST',   'BNB Testnet',        'BNB Smart Chain: BNB Testnet',               'https://data-seed-prebsc-1-s1.binance.org:8545', 'https://testnet.bscscan.com', '0x61', 'BNB', 'ACTIVE', 'EVM',  1),
+('SEPOLIA',   'Sepolia',            'Ethereum Testnet',                           'https://ethereum-sepolia-rpc.publicnode.com', 'https://sepolia.etherscan.io', '0xaa36a7', 'ETH', 'ACTIVE', 'EVM', 1),
+('BNBTEST',   'BNB Testnet',        'BNB Smart Chain: BNB Testnet',               'https://bsc-testnet-rpc.publicnode.com',  'https://testnet.bscscan.com', '0x61',    'BNB',  'ACTIVE', 'EVM',    1),
+('AMOY',      'Polygon Amoy Testnet', 'Polygon Testnet',                          'https://polygon-amoy-bor-rpc.publicnode.com', 'https://amoy.polygonscan.com', '0x13882', 'POL', 'ACTIVE', 'EVM',    1),
 ('FUJI',      'Fuji',               'Avalanche Testnet',                          'https://api.avax-test.network/ext/bc/C/rpc','https://testnet.snowtrace.io','0xa869', 'AVAX', 'ACTIVE', 'EVM',    1),
 ('BASESEP',   'Base Sepolia',       'Base Testnet',                               'https://sepolia.base.org',                'https://sepolia.basescan.org', '0x14a34', 'ETH', 'ACTIVE', 'EVM',    1),
 ('SOLDEV',    'Solana Devnet',      'Solana Devnet',                              'https://api.devnet.solana.com',           'https://explorer.solana.com', '0x0',     'SOL',  'ACTIVE', 'SOLANA', 1)
@@ -31,7 +32,10 @@ ON DUPLICATE KEY UPDATE
     chain_type        = new_chains.chain_type,
     is_testnet        = new_chains.is_testnet,
     status            = new_chains.status;
--- NOTE: rpc_url is intentionally excluded from the UPDATE so existing API keys are preserved.
+-- NOTE: rpc_url is intentionally excluded from the UPDATE so admin-edited URLs are kept.
+-- RPCs are keyless public endpoints (verified 2026-12-12). The Admin Infura key is applied
+-- server-side only (includes/chain-rpc.php); never store it here or send it to the browser.
+-- Retired testnets (MUMBAI, BASEGOERLI) are not seeded; migrations keep legacy rows INACTIVE.
 
 -- ─── TIERS ────────────────────────────────────────────────────────────────────
 INSERT INTO tiers (id, name, description, platform_fee_usd, status) VALUES
@@ -480,7 +484,7 @@ VALUES
 ('BNB', 'PREMIUM', 'ERC20PAUSABLE',        'ERC20Pausable',      '{}', '', '', '~$0.50–2',2000000, 'COMING_SOON', '{"steps":[]}');
 
 -- --- Testnet parity: every ACTIVE contract on a mainnet is also on its testnet ---
--- (BASESEP <- BASE, SEPOLIA <- ETH, BNBTEST <- BNB, FUJI <- AVAX). INSERT IGNORE on
+-- (BASESEP <- BASE, SEPOLIA <- ETH, BNBTEST <- BNB, FUJI <- AVAX, AMOY <- POLY). INSERT IGNORE on
 -- idx_chain_tier_template, so existing rows (and any admin edits) are never touched.
 INSERT IGNORE INTO available_contracts
   (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path,
@@ -491,7 +495,8 @@ SELECT m.testnet_id, src.tier_id, src.template_id, src.contract_code, src.form_o
 FROM (SELECT 'BASESEP' AS testnet_id, 'BASE' AS mainnet_id
       UNION ALL SELECT 'SEPOLIA', 'ETH'
       UNION ALL SELECT 'BNBTEST', 'BNB'
-      UNION ALL SELECT 'FUJI', 'AVAX') AS m
+      UNION ALL SELECT 'FUJI', 'AVAX'
+      UNION ALL SELECT 'AMOY', 'POLY') AS m
 JOIN chains c ON c.id = m.testnet_id
 JOIN available_contracts src ON src.chain_id = m.mainnet_id AND src.status = 'ACTIVE'
 WHERE src.template_id IS NOT NULL;
@@ -510,7 +515,7 @@ WHERE src.template_id IS NOT NULL;
 INSERT IGNORE INTO gas_prices (chain_id, gas_price_wei, native_token_price_usd, updated_at) VALUES
 ('ETH',        20000000000,  2000.00, '2000-01-01 00:00:00'),
 ('BNB',         5000000000,   300.00, '2000-01-01 00:00:00'),
-('POLY',       30000000000,     0.50, '2000-01-01 00:00:00'),
+('POLY',       30000000000,     0.06, '2000-01-01 00:00:00'),
 ('AVAX',       25000000000,    20.00, '2000-01-01 00:00:00'),
 ('BASE',        1000000000,  2000.00, '2000-01-01 00:00:00'),
 ('SOL',               5000,   100.00, '2000-01-01 00:00:00'),
@@ -518,4 +523,5 @@ INSERT IGNORE INTO gas_prices (chain_id, gas_price_wei, native_token_price_usd, 
 ('BNBTEST',     5000000000,   300.00, '2000-01-01 00:00:00'),
 ('FUJI',       25000000000,    20.00, '2000-01-01 00:00:00'),
 ('BASESEP',     1000000000,  2000.00, '2000-01-01 00:00:00'),
+('AMOY',       30000000000,     0.06, '2000-01-01 00:00:00'),
 ('SOLDEV',            5000,   100.00, '2000-01-01 00:00:00');

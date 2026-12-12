@@ -1,138 +1,108 @@
 <?php
 chdir(__DIR__); // Ensure relative paths resolve correctly when run from cron
-// update-gas-prices.php (Version 1.3) - Updates gas prices and native token prices in the database
-// Uses Infura API (via secure_settings) for EVM gas prices and CoinGecko API for native token prices
-// Improved error handling and logging for cron job stability
-// Added timeout and fallback logic to prevent failures
+// update-gas-prices.php (Version 2.0) - Updates gas prices and native token prices in the database.
+// EVM gas price: eth_gasPrice from each active chain's RPC (cc_chain_rpc_url: public endpoint,
+// or the Admin Infura key server-side when set). Native token prices: CoinGecko, mainnets only
+// (testnet coins have no price). No Infura key is required.
 
 require_once __DIR__ . '/../includes/bootstrap.php';
 
 // Set JSON response headers (no-op under CLI cron)
 header('Content-Type: application/json');
 
-// Fetch Infura API key from secure_settings
-try {
-    $stmt = $pdo->prepare("SELECT setting_value FROM secure_settings WHERE setting_key = 'infura_api_key'");
-    $stmt->execute();
-    $result = $stmt->fetch();
-    $INFURA_API_KEY = $result ? $result['setting_value'] : '';
-    if (empty($INFURA_API_KEY)) {
-        throw new Exception('Infura API key not found in secure_settings');
-    }
-} catch (Exception $e) {
-    error_log("Failed to fetch Infura API key: " . $e->getMessage(), 3, '../storage/logs/error.log');
-    http_response_code(500);
-    echo json_encode(['success' => false, 'message' => 'Infura API key not found']);
-    exit;
-}
+const CC_CRON_LOG = '../storage/logs/error.log';
 
-// Map chain IDs to CoinGecko coin IDs and Infura network IDs
-$chainConfig = [
-    'ETH' => ['coingecko_id' => 'ethereum', 'infura_network' => '1'],
-    'BNB' => ['coingecko_id' => 'binancecoin', 'infura_network' => '56'],
-    'POLY' => ['coingecko_id' => 'polygon-ecosystem-token', 'infura_network' => '137'],
-    'BASE' => ['coingecko_id' => 'ethereum', 'infura_network' => '8453'],
-    'AVAX' => ['coingecko_id' => 'avalanche-2', 'infura_network' => '43114'],
-    'SOL' => ['coingecko_id' => 'solana', 'infura_network' => null]
+/** Native token symbol => CoinGecko coin id. MATIC is the legacy symbol for POL. */
+$coinGeckoIds = [
+    'ETH'   => 'ethereum',
+    'BNB'   => 'binancecoin',
+    'POL'   => 'polygon-ecosystem-token',
+    'MATIC' => 'polygon-ecosystem-token',
+    'AVAX'  => 'avalanche-2',
+    'SOL'   => 'solana',
 ];
 
-// Fetch gas prices and native token prices
-try {
-    $stmt = $pdo->prepare("SELECT id, chain_type FROM chains WHERE status = 'ACTIVE'");
-    $stmt->execute();
-    $chains = $stmt->fetchAll();
-    $updatedChains = [];
+function cc_cron_log(string $message): void {
+    error_log(date('c') . " update-gas-prices: $message\n", 3, CC_CRON_LOG);
+}
 
+/** Last stored gas_prices row for a chain, or null. */
+function cc_last_gas_row(PDO $pdo, string $chainId): ?array {
+    $stmt = $pdo->prepare('SELECT gas_price_wei, native_token_price_usd FROM gas_prices WHERE chain_id = ?');
+    $stmt->execute([$chainId]);
+    return $stmt->fetch() ?: null;
+}
+
+try {
+    $chains = $pdo->query("SELECT id, rpc_url, native_token, chain_type, is_testnet FROM chains WHERE status = 'ACTIVE'")->fetchAll();
+
+    // One CoinGecko request for every mainnet coin.
+    $wantedIds = [];
+    foreach ($chains as $chain) {
+        $coinId = $coinGeckoIds[strtoupper((string) $chain['native_token'])] ?? null;
+        if (!$chain['is_testnet'] && $coinId) {
+            $wantedIds[$coinId] = true;
+        }
+    }
+    $prices = [];
+    if ($wantedIds) {
+        $url = 'https://api.coingecko.com/api/v3/simple/price?ids=' . implode(',', array_keys($wantedIds)) . '&vs_currencies=usd';
+        $response = @file_get_contents($url, false, stream_context_create(['http' => [
+            'timeout' => 10,
+            'header' => "User-Agent: CoinCrafterPro/1.0\r\n",
+        ]]));
+        $decoded = $response === false ? null : json_decode($response, true);
+        if (is_array($decoded)) {
+            $prices = $decoded;
+        } else {
+            cc_cron_log('CoinGecko request failed; keeping last known prices');
+        }
+    }
+
+    $upsert = $pdo->prepare("
+        INSERT INTO gas_prices (chain_id, gas_price_wei, native_token_price_usd, updated_at)
+        VALUES (?, ?, ?, NOW()) AS new_row
+        ON DUPLICATE KEY UPDATE
+            gas_price_wei = new_row.gas_price_wei,
+            native_token_price_usd = new_row.native_token_price_usd,
+            updated_at = NOW()
+    ");
+
+    $updatedChains = [];
     foreach ($chains as $chain) {
         $chainId = $chain['id'];
-        $chainType = $chain['chain_type'];
-        $gasPriceWei = 0;
-        $nativeTokenPriceUSD = 0;
+        $last = cc_last_gas_row($pdo, $chainId);
 
-        // Fetch gas price for EVM chains or use fixed fee for Solana
-        if (strtoupper($chainType) === 'SOLANA') {
-            // Solana: Fixed fee (~0.000005 SOL = 5000 lamports)
-            $gasPriceWei = 5000;
+        // Gas price
+        if (strtoupper((string) $chain['chain_type']) === 'SOLANA') {
+            $gasPriceWei = '5000'; // lamports per signature
         } else {
-            // EVM: Use Infura Gas API with fallback
-            if (isset($chainConfig[$chainId]['infura_network'])) {
-                $url = "https://gas.api.infura.io/networks/{$chainConfig[$chainId]['infura_network']}/suggestedGasFees";
-                $context = stream_context_create([
-                    'http' => [
-                        'method' => 'GET',
-                        'header' => "Authorization: Basic " . base64_encode($INFURA_API_KEY . ':'),
-                        'timeout' => 10
-                    ]
-                ]);
-                $response = @file_get_contents($url, false, $context);
-
-                if ($response === false) {
-                    error_log("Infura API call failed for chain $chainId: " . error_get_last()['message'], 3, '../storage/logs/error.log');
-                    // Fallback: Fetch last known gas price from database
-                    $stmt = $pdo->prepare("SELECT gas_price_wei FROM gas_prices WHERE chain_id = ? ORDER BY updated_at DESC LIMIT 1");
-                    $stmt->execute([$chainId]);
-                    $lastGasPrice = $stmt->fetch();
-                    $gasPriceWei = $lastGasPrice ? floatval($lastGasPrice['gas_price_wei']) : 20 * 1e9; // Default to 20 Gwei
-                } else {
-                    $data = json_decode($response, true);
-                    if (isset($data['medium']['suggestedMaxFeePerGas'])) {
-                        $gasPriceWei = floatval($data['medium']['suggestedMaxFeePerGas']) * 1e9; // Gwei to Wei
-                    } else {
-                        error_log("Invalid Infura API response for chain $chainId", 3, '../storage/logs/error.log');
-                        $stmt = $pdo->prepare("SELECT gas_price_wei FROM gas_prices WHERE chain_id = ? ORDER BY updated_at DESC LIMIT 1");
-                        $stmt->execute([$chainId]);
-                        $lastGasPrice = $stmt->fetch();
-                        $gasPriceWei = $lastGasPrice ? floatval($lastGasPrice['gas_price_wei']) : 20 * 1e9; // Default to 20 Gwei
-                    }
-                }
+            try {
+                $gasPriceWei = cc_hex_to_dec((string) cc_json_rpc(cc_chain_rpc_url($pdo, $chain), 'eth_gasPrice', []));
+            } catch (Throwable $e) {
+                cc_cron_log("eth_gasPrice failed for $chainId: " . $e->getMessage());
+                $gasPriceWei = '0';
+            }
+            if ($gasPriceWei === '0') {
+                $gasPriceWei = $last ? (string) $last['gas_price_wei'] : '20000000000'; // 20 Gwei
             }
         }
 
-        // Fetch native token price from CoinGecko
-        if (isset($chainConfig[$chainId]['coingecko_id'])) {
-            $coinId = $chainConfig[$chainId]['coingecko_id'];
-            $url = "https://api.coingecko.com/api/v3/simple/price?ids={$coinId}&vs_currencies=usd";
-            $context = stream_context_create([
-                'http' => [
-                    'timeout' => 10
-                ]
-            ]);
-            $response = @file_get_contents($url, false, $context);
-
-            if ($response === false) {
-                error_log("CoinGecko API call failed for chain $chainId: " . error_get_last()['message'], 3, '../storage/logs/error.log');
-                // Fallback: Fetch last known price from database
-                $stmt = $pdo->prepare("SELECT native_token_price_usd FROM gas_prices WHERE chain_id = ? ORDER BY updated_at DESC LIMIT 1");
-                $stmt->execute([$chainId]);
-                $lastPrice = $stmt->fetch();
-                $nativeTokenPriceUSD = $lastPrice ? floatval($lastPrice['native_token_price_usd']) : 0; // No guessed prices: deploy-token.php refuses to quote with a zero/stale price
-            } else {
-                $data = json_decode($response, true);
-                if (isset($data[$coinId]['usd'])) {
-                    $nativeTokenPriceUSD = floatval($data[$coinId]['usd']);
-                } else {
-                    error_log("Invalid CoinGecko API response for chain $chainId", 3, '../storage/logs/error.log');
-                    $stmt = $pdo->prepare("SELECT native_token_price_usd FROM gas_prices WHERE chain_id = ? ORDER BY updated_at DESC LIMIT 1");
-                    $stmt->execute([$chainId]);
-                    $lastPrice = $stmt->fetch();
-                    $nativeTokenPriceUSD = $lastPrice ? floatval($lastPrice['native_token_price_usd']) : 0; // No guessed prices: deploy-token.php refuses to quote with a zero/stale price
-                }
-            }
+        // Native token price (mainnets only; never guessed)
+        $coinId = $coinGeckoIds[strtoupper((string) $chain['native_token'])] ?? null;
+        $price = (!$chain['is_testnet'] && $coinId) ? (float) ($prices[$coinId]['usd'] ?? 0) : 0.0;
+        if ($price > 0 || $chain['is_testnet']) {
+            $upsert->execute([$chainId, $gasPriceWei, $price > 0 ? $price : (float) ($last['native_token_price_usd'] ?? 0)]);
+        } elseif ($last) {
+            // No live price: refresh gas only and keep updated_at, so deploy-token.php
+            // still treats the old price as stale instead of quoting a fee with it.
+            $pdo->prepare('UPDATE gas_prices SET gas_price_wei = ?, updated_at = updated_at WHERE chain_id = ?')
+                ->execute([$gasPriceWei, $chainId]);
+        } else {
+            cc_cron_log("No price for $chainId and no stored row; skipped");
+            continue;
         }
-
-        // Update or insert into gas_prices table
-        if ($gasPriceWei > 0 || $nativeTokenPriceUSD > 0) {
-            $stmt = $pdo->prepare("
-                INSERT INTO gas_prices (chain_id, gas_price_wei, native_token_price_usd, updated_at)
-                VALUES (?, ?, ?, NOW())
-                ON DUPLICATE KEY UPDATE
-                    gas_price_wei = VALUES(gas_price_wei),
-                    native_token_price_usd = VALUES(native_token_price_usd),
-                    updated_at = NOW()
-            ");
-            $stmt->execute([$chainId, $gasPriceWei, $nativeTokenPriceUSD]);
-            $updatedChains[] = $chainId;
-        }
+        $updatedChains[] = $chainId;
     }
 
     echo json_encode([
@@ -140,12 +110,11 @@ try {
         'message' => 'Gas prices updated for chains: ' . implode(', ', $updatedChains)
     ]);
 
-} catch (Exception $e) {
-    error_log("Gas price update failed: " . $e->getMessage(), 3, '../storage/logs/error.log');
+} catch (Throwable $e) {
+    cc_cron_log('Gas price update failed: ' . $e->getMessage());
     http_response_code(500);
     echo json_encode([
         'success' => false,
         'message' => 'Failed to update gas prices: ' . $e->getMessage()
     ]);
 }
-?>

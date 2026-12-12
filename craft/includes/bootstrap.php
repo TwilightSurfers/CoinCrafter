@@ -21,6 +21,7 @@ require_once CRAFT_ROOT . 'config.php';
 require_once CRAFT_ROOT . 'classes/InputSanitizer.php';
 require_once CRAFT_ROOT . 'classes/CSRFProtection.php';
 require_once CRAFT_ROOT . 'classes/SecurityManager.php';
+require_once CRAFT_ROOT . 'includes/chain-rpc.php';
 
 /**
  * Shared PDO connection. Throws PDOException when the DB is unreachable.
@@ -89,18 +90,11 @@ function cc_secure_setting(PDO $pdo, string $key): ?string {
 }
 
 /**
- * RPC URL for a chain with the Infura placeholder filled in.
+ * Server-side RPC URL for a chain: the Admin Infura key when set (ETH/SEPOLIA or a
+ * placeholder URL), otherwise the stored or public endpoint. Never sent to the browser.
  */
 function cc_chain_rpc_url(PDO $pdo, array $chain): string {
-    $url = $chain['rpc_url'];
-    if (str_contains($url, 'YOUR_INFURA_KEY')) {
-        $key = cc_secure_setting($pdo, 'infura_api_key');
-        if (!$key) {
-            throw new RuntimeException('Infura API key is not configured');
-        }
-        $url = str_replace('YOUR_INFURA_KEY', $key, $url);
-    }
-    return $url;
+    return cc_server_rpc_url($chain, cc_secure_setting($pdo, 'infura_api_key'));
 }
 
 /**

@@ -167,6 +167,62 @@ else
     echo "   [15] JS Solana bundle tests skipped (cd craft && npm ci)"
 fi
 
+# 16. No dead Polygon RPC (polygon-rpc.com answers HTTP 401) in active seed/config/code.
+if hits="$(grep -rnF "polygon-rpc.com" "$CRAFT" --include='*.php' --include='*.js' --include='*.sql' --include='*.json' \
+        | grep -v -E '/(vendor|node_modules)/|solana\.bundle\.js|/database/migrations/|/includes/chain-rpc\.php:')"; then
+    fail "dead polygon-rpc.com RPC still referenced:"$'\n'"$hits"
+fi
+if grep -nE "data-seed-prebsc|infura\.io/v3/(YOUR_INFURA_KEY|\{INFURA_KEY\})" "$CRAFT/database/seed-data.sql" "$CRAFT/install.php" "$CRAFT/database/seed-options.php"; then
+    fail "seed/installer still writes a dead BNB Testnet RPC or an Infura placeholder"
+fi
+echo "   [16] no dead polygon-rpc.com / data-seed-prebsc / Infura placeholder RPCs"
+
+# 17. The Admin Infura key never reaches public HTML.
+if grep -nE "infura_api_key|infuraApiKey|YOUR_INFURA_KEY" "$PAGE"; then
+    fail "create-crypto-token.php reads or substitutes the Infura key (browser gets cc_public_rpc_url only)"
+fi
+grep -q "cc_public_rpc_url(\$chain)" "$PAGE" || fail "create-crypto-token.php does not pass chains through cc_public_rpc_url()"
+echo "   [17] Infura key stays server-side"
+
+# 18. Polygon Amoy + POL pricing are wired in seed, migration and estimate-gas.php.
+MIG1="$CRAFT/database/migrations/2026-12-12-phase1-rpcs-amoy-fees.sql"
+for f in "$CRAFT/database/seed-data.sql" "$MIG1"; do
+    grep -qzE "'AMOY'[^;]*'0x13882'[^;]*'POL'" "$f" || fail "$(rel "$f") does not define AMOY (0x13882, POL)"
+    grep -qE "SELECT 'AMOY', 'POLY'|SELECT 'AMOY', src\.tier_id" "$f" || fail "$(rel "$f") has no AMOY <- POLY contract parity"
+done
+grep -qE "'POL' => 'polygon-ecosystem-token'" "$CRAFT/api/estimate-gas.php" || fail "estimate-gas.php does not map POL to polygon-ecosystem-token"
+if grep -n "matic-network" -r "$CRAFT/api" "$CRAFT/cron" "$CRAFT/assets/js" --include='*.php' --include='*.js' | grep -v solana.bundle.js; then
+    fail "stale matic-network CoinGecko id (POL is polygon-ecosystem-token)"
+fi
+echo "   [18] AMOY + POL + polygon-ecosystem-token"
+
+# 19. The 25% total-tax cap is enforced in the browser and on the server, before any fee.
+grep -q "ccTotalTaxError(formData.template_id" "$CRAFT/assets/js/deployment-manager.js" \
+    || fail "deployment-manager.js validateFormData does not check the 25% total tax"
+grep -q "cc_check_total_tax(\$templateId" "$DEPLOY" || fail "deploy-token.php does not check the 25% total tax"
+grep -q "CC_MAX_TOTAL_TAX_BPS = 2500" "$CRAFT/includes/tax-limits.php" || fail "includes/tax-limits.php must cap total tax at 2500 bps"
+echo "   [19] total tax <= 25% (client + server)"
+
+# 20. Cron: no deprecated VALUES() upserts, no required Infura key.
+if grep -nE "VALUES\s*\(\s*[a-z_]+\s*\)" "$CRAFT/cron/update-gas-prices.php"; then
+    fail "cron/update-gas-prices.php uses deprecated VALUES(col) in ON DUPLICATE KEY UPDATE (use a row alias)"
+fi
+if grep -n "Infura API key not found" "$CRAFT/cron/update-gas-prices.php"; then
+    fail "cron/update-gas-prices.php still requires an Infura key"
+fi
+echo "   [20] cron upserts use a row alias; no Infura key required"
+
+# 21. Testnets store no platform fee revenue.
+grep -qF "return ['usd' => 0.0, 'amount' => '0'];" "$DEPLOY" || fail "deploy-token.php must quote \$0 on testnets"
+echo "   [21] testnet deployments record \$0 platform fee"
+
+# 22. Tax-cap and RPC unit tests (PHP + JS share includes/tax-limits.php).
+php "$ROOT/scripts/tests/tax-and-rpc.test.php" >/tmp/cc-tax-php.$$ 2>&1 || { cat /tmp/cc-tax-php.$$; fail "scripts/tests/tax-and-rpc.test.php failed"; }
+echo "   [22] $(tail -1 /tmp/cc-tax-php.$$) (PHP tax cap + RPC)"
+node "$ROOT/scripts/tests/tax-cap.test.mjs" >/tmp/cc-tax-js.$$ 2>&1 || { cat /tmp/cc-tax-js.$$; fail "scripts/tests/tax-cap.test.mjs failed"; }
+echo "   [22] $(tail -1 /tmp/cc-tax-js.$$) (JS tax cap)"
+rm -f /tmp/cc-tax-php.$$ /tmp/cc-tax-js.$$
+
 echo
 if [ "$errors" -gt 0 ]; then
     echo "check.sh: $errors error(s)"

@@ -21,6 +21,38 @@ const SOLANA_SUCCESS_INTERVAL_MS = 2000;
 const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 /**
+ * "1.5" => 150 basis points; '' => 0; NaN for anything else (negative, text, >2 decimals).
+ */
+function ccTaxBps(value) {
+    const raw = String(value ?? '').trim();
+    if (raw === '') return 0;
+    const m = /^(\d{1,3})(?:\.(\d{1,2}))?$/.exec(raw);
+    return m ? Number(m[1]) * 100 + Number((m[2] || '0').padEnd(2, '0')) : NaN;
+}
+
+/**
+ * Every bundled EVM constructor reverts when its taxes sum above 25% (2500 bps).
+ * rules = CoinCrafterData.tax_rules from includes/tax-limits.php (the server checks
+ * the same sum). Returns a user-facing error, or null when the taxes are fine.
+ */
+function ccTotalTaxError(templateId, values, rules) {
+    const fields = rules?.fields?.[templateId] || [];
+    const max = Number(rules?.max_total_bps ?? 2500);
+    let total = 0;
+    const parts = [];
+    for (const field of fields) {
+        const bps = ccTaxBps(values?.[field]);
+        if (Number.isNaN(bps)) return `Invalid ${field.replace(/_/g, ' ')}: use a percentage like 1.5`;
+        total += bps;
+        if (bps > 0) parts.push(`${field.replace(/_/g, ' ')} ${bps / 100}%`);
+    }
+    if (total > max) {
+        return `Total tax is ${total / 100}% (${parts.join(' + ')}). The contract rejects more than ${max / 100}% total; lower your taxes.`;
+    }
+    return null;
+}
+
+/**
  * Main controller class for Step 7 deployment and modal handling.
  */
 class DeploymentManager {
@@ -340,6 +372,11 @@ class DeploymentManager {
         }
         if (formData.marketing_wallet && !/^0x[a-fA-F0-9]{40}$/.test(formData.marketing_wallet)) {
             errors.push('Invalid marketing wallet address');
+        }
+        if (formData.chainType !== 'SOLANA') {
+            // Before any fee payment or wallet tx: the constructor would revert above 25%.
+            const taxError = ccTotalTaxError(formData.template_id, formData, window.CoinCrafterData?.tax_rules);
+            if (taxError) errors.push(taxError);
         }
         if (formData.chainType === 'SOLANA') {
             if (!/^[0-9]$/.test(String(formData.decimals ?? ''))) {

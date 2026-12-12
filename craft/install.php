@@ -28,9 +28,9 @@ function seedEssentialData($pdo) {
     if ($stmt->fetch()['count'] == 0) {
         $chains = [
             ['BASE', 'Base Chain', 'https://mainnet.base.org', 'https://basescan.org', '0x2105', 'ETH'],
-            ['ETH', 'Ethereum', 'https://mainnet.infura.io/v3/{INFURA_KEY}', 'https://etherscan.io', '0x1', 'ETH'],
+            ['ETH', 'Ethereum', 'https://ethereum-rpc.publicnode.com', 'https://etherscan.io', '0x1', 'ETH'],
             ['BNB', 'BNB Chain', 'https://bsc-dataseed.binance.org/', 'https://bscscan.com', '0x38', 'BNB'],
-            ['POLY', 'Polygon', 'https://polygon-rpc.com/', 'https://polygonscan.com', '0x89', 'MATIC'],
+            ['POLY', 'Polygon', 'https://polygon-bor-rpc.publicnode.com', 'https://polygonscan.com', '0x89', 'POL'],
             ['AVAX', 'Avalanche', 'https://api.avax.network/ext/bc/C/rpc', 'https://snowtrace.io', '0xa86a', 'AVAX'],
             ['SOL', 'Solana', 'https://api.mainnet-beta.solana.com', 'https://solscan.io', 'SOL', 'SOL']
         ];

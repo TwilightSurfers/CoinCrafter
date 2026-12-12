@@ -18,6 +18,7 @@
 
 require_once __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../includes/solana.php';
+require_once __DIR__ . '/../includes/tax-limits.php';
 
 header('Content-Type: application/json');
 header('Access-Control-Allow-Methods: POST, OPTIONS');
@@ -127,6 +128,9 @@ function createDeployment(PDO $pdo, array $data): array {
     validateWalletAddress($userWallet, $chain['chain_type']);
     if ($chain['chain_type'] === 'SOLANA') {
         validateSolanaParameters($data, $templateId, $totalSupply);
+    } else {
+        // Same 25% total the contract constructor enforces; reject before any fee is quoted.
+        cc_check_total_tax($templateId, $data);
     }
     checkRateLimit($pdo, $userWallet);
 
@@ -293,8 +297,9 @@ function quotePlatformFee(PDO $pdo, array $chain, string $tierId): array {
     }
     $feeUsd = (float) $tier['platform_fee_usd'];
 
+    // Testnets are free: store $0 so Admin totals and PDF receipts show no revenue.
     if ($chain['is_testnet']) {
-        return ['usd' => $feeUsd, 'amount' => '0'];
+        return ['usd' => 0.0, 'amount' => '0'];
     }
     if ($feeUsd <= 0) {
         throw new Exception('Platform fee is not configured for this tier');

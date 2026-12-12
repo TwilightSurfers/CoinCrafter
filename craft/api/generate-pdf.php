@@ -721,7 +721,7 @@ function getChainDEXInfo($chainId) {
         ],
         'polygon' => [
             'primary_dex' => 'QuickSwap',
-            'base_token' => 'MATIC',
+            'base_token' => 'POL',
             'lock_platform' => 'Unicrypt',
             'dexs' => [
                 ['name' => 'QuickSwap', 'description' => 'Leading Polygon DEX'],

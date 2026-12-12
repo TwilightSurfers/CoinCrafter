@@ -58,13 +58,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['seed_options'])) {
 
         $chains = [
             ['BASE', 'Base', 'A secure, low-cost Ethereum L2', 'https://mainnet.base.org', 'https://basescan.org', '0x2105', 'ETH', 'ACTIVE', 'EVM', 0],
-            ['ETH', 'Ethereum', 'The leading smart contract platform', 'https://mainnet.infura.io/v3/YOUR_INFURA_KEY', 'https://etherscan.io', '0x1', 'ETH', 'ACTIVE', 'EVM', 0],
+            ['ETH', 'Ethereum', 'The leading smart contract platform', 'https://ethereum-rpc.publicnode.com', 'https://etherscan.io', '0x1', 'ETH', 'ACTIVE', 'EVM', 0],
             ['BNB', 'BNB Smart Chain', 'High-speed, low-fee blockchain', 'https://bsc-dataseed.binance.org/', 'https://bscscan.com', '0x38', 'BNB', 'ACTIVE', 'EVM', 0],
-            ['POLY', 'Polygon', 'A scalable Ethereum sidechain', 'https://polygon-rpc.com/', 'https://polygonscan.com', '0x89', 'MATIC', 'ACTIVE', 'EVM', 0],
+            ['POLY', 'Polygon', 'A scalable Ethereum sidechain', 'https://polygon-bor-rpc.publicnode.com', 'https://polygonscan.com', '0x89', 'POL', 'ACTIVE', 'EVM', 0],
             ['AVAX', 'Avalanche', 'A fast, eco-friendly blockchain', 'https://api.avax.network/ext/bc/C/rpc', 'https://snowtrace.io', '0xa86a', 'AVAX', 'ACTIVE', 'EVM', 0],
-            ['SEPOLIA', 'Sepolia', 'Ethereum Testnet', 'https://sepolia.infura.io/v3/YOUR_INFURA_KEY', 'https://sepolia.etherscan.io', '0xaa36a7', 'ETH', 'ACTIVE', 'EVM', 1],
+            ['SEPOLIA', 'Sepolia', 'Ethereum Testnet', 'https://ethereum-sepolia-rpc.publicnode.com', 'https://sepolia.etherscan.io', '0xaa36a7', 'ETH', 'ACTIVE', 'EVM', 1],
             ['BASESEP', 'Base Sepolia', 'Base Testnet', 'https://sepolia.base.org', 'https://sepolia.basescan.org', '0x14a34', 'ETH', 'ACTIVE', 'EVM', 1],
-            ['BNBTEST', 'BNB Smart Chain', 'BNB Testnet', 'https://data-seed-prebsc-1-s1.binance.org:8545/', 'https://testnet.bscscan.com', '0x61', 'BNB', 'ACTIVE', 'EVM', 1],
+            ['BNBTEST', 'BNB Smart Chain', 'BNB Testnet', 'https://bsc-testnet-rpc.publicnode.com', 'https://testnet.bscscan.com', '0x61', 'BNB', 'ACTIVE', 'EVM', 1],
             ['FUJI', 'Fuji', 'Avalanche Testnet', 'https://api.avax-test.network/ext/bc/C/rpc', 'https://testnet.snowtrace.io', '0xa869', 'AVAX', 'ACTIVE', 'EVM', 1],
             ['SOL', 'Solana', 'A high-throughput, low-cost blockchain', 'https://api.mainnet-beta.solana.com', 'https://explorer.solana.com', '0x0', 'SOL', 'ACTIVE', 'SOLANA', 0],
             ['SOLDEV', 'Solana Devnet', 'Solana Devnet', 'https://api.devnet.solana.com', 'https://explorer.solana.com', '0x0', 'SOL', 'ACTIVE', 'SOLANA', 1]

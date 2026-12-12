@@ -18,6 +18,8 @@ require_once '../classes/InputSanitizer.php';
 require_once '../classes/SecurityManager.php';
 require_once '../classes/CSRFProtection.php';
 require_once '../includes/solana.php';
+require_once '../includes/chain-rpc.php';
+require_once '../includes/tax-limits.php';
 
 session_start();
 
@@ -51,6 +53,8 @@ foreach ($chainsForJS as &$chain) {
     $chain['coming_soon'] = $chain['chain_type'] === 'SOLANA' && !cc_sol_chain_enabled($chain['id']);
     $chain['explorer_suffix'] = cc_explorer_suffix($chain['id']);
     $chain['faucet_url'] = ($chain['chain_type'] === 'SOLANA' && $chain['is_testnet']) ? CC_SOL_FAUCET_URL : null;
+    // Public, keyless URL only: the Admin Infura key never reaches the browser.
+    $chain['rpc_url'] = cc_public_rpc_url($chain);
 }
 unset($chain);
 
@@ -92,36 +96,18 @@ foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
 }
 
 /**
- * Fetch wallet settings and Infura key from secure_settings
+ * Fetch wallet settings from secure_settings (never the Infura key: it stays server-side)
  */
 $security = new SecurityManager();
-$stmt = $pdo->prepare("SELECT setting_key, setting_value FROM secure_settings WHERE setting_key IN ('fees_wallet_evm', 'donation_wallet_evm', 'fees_wallet_solana', 'donation_wallet_solana', 'infura_api_key')");
+$stmt = $pdo->prepare("SELECT setting_key, setting_value FROM secure_settings WHERE setting_key IN ('fees_wallet_evm', 'donation_wallet_evm', 'fees_wallet_solana', 'donation_wallet_solana')");
 $stmt->execute();
 $walletSettings = [];
-$infuraApiKey   = '';
 while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
     try {
-        $decrypted = $security->decryptData($row['setting_value']);
-        if ($row['setting_key'] === 'infura_api_key') {
-            $infuraApiKey = $decrypted;
-        } else {
-            $walletSettings[$row['setting_key']] = $decrypted;
-        }
+        $walletSettings[$row['setting_key']] = $security->decryptData($row['setting_value']);
     } catch (Exception $e) {
         error_log("Failed to decrypt setting {$row['setting_key']}: " . $e->getMessage(), 3, __DIR__ . '/../storage/logs/error.log');
-        if ($row['setting_key'] === 'infura_api_key') {
-            // Stored plain (cron uses it raw) — use value directly
-            $infuraApiKey = $row['setting_value'];
-        }
     }
-}
-
-// Replace placeholder in any chain RPC URLs that reference Infura
-if (!empty($infuraApiKey)) {
-    foreach ($chainsForJS as &$chain) {
-        $chain['rpc_url'] = str_replace('YOUR_INFURA_KEY', $infuraApiKey, $chain['rpc_url']);
-    }
-    unset($chain);
 }
 
 /**
@@ -196,7 +182,8 @@ $CoinCrafterData = [
     'solana_bundle_url' => '/craft/assets/js/solana.bundle.js?v=' . (@filemtime(__DIR__ . '/../assets/js/solana.bundle.js') ?: $v),
     'form_options' => $allFormOptions,
     'available_contracts' => $availableContracts,
-    'contract_templates' => $contractTemplatesForJS
+    'contract_templates' => $contractTemplatesForJS,
+    'tax_rules' => cc_tax_rules()
 ];
 ?>
 <!DOCTYPE html>
@@ -613,8 +600,8 @@ $CoinCrafterData = [
                                             <h5 class="card-title"><?php echo htmlspecialchars($tier['name']); ?></h5>
                                             <p class="card-text"><?php echo htmlspecialchars($tier['description']); ?></p>
                                             <div class="mt-2">
-                                                <span class="badge bg-success fs-6">$<?php echo number_format((float)$tier['platform_fee_usd'], 2); ?> USD</span>
-                                                <small class="text-muted ms-1">platform fee</small>
+                                                <span class="badge bg-success fs-6 tier-fee-badge" data-mainnet-label="$<?php echo number_format((float)$tier['platform_fee_usd'], 2); ?> USD">$<?php echo number_format((float)$tier['platform_fee_usd'], 2); ?> USD</span>
+                                                <small class="text-muted ms-1 tier-fee-note">platform fee</small>
                                             </div>
                                             <input type="radio" name="tier" value="<?php echo htmlspecialchars($tier['id']); ?>" class="d-none" id="tier<?php echo $index; ?>">
                                             <i class="fas <?php echo $tierIcons[$tier['id']] ?? 'fa-star'; ?> tier-bg-icon"></i>

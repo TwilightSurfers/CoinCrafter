@@ -212,7 +212,7 @@ CREATE TABLE `gas_prices` (
   `id` bigint(20) UNSIGNED NOT NULL,
   `chain_id` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL,
   `gas_price_wei` bigint(20) UNSIGNED NOT NULL,
-  `native_token_price_usd` decimal(10,2) NOT NULL,
+  `native_token_price_usd` decimal(18,8) NOT NULL,
   `updated_at` timestamp NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

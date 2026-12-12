@@ -43,7 +43,8 @@ function get_coingecko_id_from_token($native_token) {
     $tokenMap = [
         'ETH' => 'ethereum',
         'BNB' => 'binancecoin',
-        'MATIC' => 'matic-network',
+        'POL' => 'polygon-ecosystem-token',
+        'MATIC' => 'polygon-ecosystem-token', // legacy symbol for the same coin (MATIC -> POL migration)
         'AVAX' => 'avalanche-2',
         'SOL' => 'solana'
         // Add other mappings here as needed
@@ -102,7 +103,7 @@ try {
     }
 
     // Fetch chain info
-    $stmt = $pdo->prepare("SELECT native_token, chain_type FROM chains WHERE id = ?");
+    $stmt = $pdo->prepare("SELECT native_token, chain_type, is_testnet FROM chains WHERE id = ?");
     $stmt->execute([$chainId]);
     $chainInfo = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -112,56 +113,58 @@ try {
     $nativeToken = $chainInfo['native_token'];
     // Solana rows store gas_estimate as total lamports (rent-exempt accounts + tx fees).
     $isSolana = strtoupper((string) $chainInfo['chain_type']) === 'SOLANA';
-
-    // *** START FIX ***
-    // Derive the CoinGecko ID using our helper function instead of a DB column
-    $coingeckoId = get_coingecko_id_from_token($nativeToken);
-    if (!$coingeckoId) {
-        throw new Exception("CoinGecko ID could not be determined for native token: $nativeToken", 500);
-    }
-    // *** END FIX ***
-
+    // Testnets and devnets: no platform fee, and gas is paid in free test coins.
+    $isTestnet = (bool) $chainInfo['is_testnet'];
 
     $stmt = $pdo->prepare("SELECT gas_price_wei, native_token_price_usd, updated_at FROM gas_prices WHERE chain_id = ?");
     $stmt->execute([$chainId]);
     $gasPriceData = $stmt->fetch(PDO::FETCH_ASSOC);
 
-    $priceIsStale = !$gasPriceData
-        || floatval($gasPriceData['native_token_price_usd']) <= 0
-        || (time() - strtotime($gasPriceData['updated_at'])) > 1800; // 30 minutes
-
-    if ($priceIsStale) {
-        $newPrice = get_price_from_coingecko($coingeckoId);
-        if ($newPrice !== null) {
-            $nativeTokenPriceUSD = $newPrice;
-            // Use existing gas price or a default if none is set
-            $gasPriceWei = $gasPriceData['gas_price_wei'] ?? 20000000000; // Default 20 Gwei
-
-            $upsertStmt = $pdo->prepare(
-                "INSERT INTO gas_prices (chain_id, gas_price_wei, native_token_price_usd, updated_at)
-                 VALUES (?, ?, ?, NOW()) AS new_gp
-                 ON DUPLICATE KEY UPDATE
-                 native_token_price_usd = new_gp.native_token_price_usd, updated_at = NOW()"
-            );
-            $upsertStmt->execute([$chainId, $gasPriceWei, $nativeTokenPriceUSD]);
-        } else {
-            // If API fails, use the stale price if available, otherwise fail
-            if ($gasPriceData) {
-                $nativeTokenPriceUSD = floatval($gasPriceData['native_token_price_usd']);
-            } else {
-                throw new Exception("Could not fetch live price and no cached price available for $chainId.", 503);
-            }
+    // Testnet coins have no real price: skip CoinGecko and report $0.
+    $nativeTokenPriceUSD = 0.0;
+    if (!$isTestnet) {
+        $coingeckoId = get_coingecko_id_from_token($nativeToken);
+        if (!$coingeckoId) {
+            throw new Exception("CoinGecko ID could not be determined for native token: $nativeToken", 500);
         }
-    } else {
-        $nativeTokenPriceUSD = floatval($gasPriceData['native_token_price_usd']);
-    }
 
-    if ($nativeTokenPriceUSD <= 0) {
-        throw new Exception("Native token price is zero or invalid for $chainId.", 404);
+        $priceIsStale = !$gasPriceData
+            || floatval($gasPriceData['native_token_price_usd']) <= 0
+            || (time() - strtotime($gasPriceData['updated_at'])) > 1800; // 30 minutes
+
+        if ($priceIsStale) {
+            $newPrice = get_price_from_coingecko($coingeckoId);
+            if ($newPrice !== null) {
+                $nativeTokenPriceUSD = $newPrice;
+                // Use existing gas price or a default if none is set
+                $gasPriceWei = $gasPriceData['gas_price_wei'] ?? 20000000000; // Default 20 Gwei
+
+                $upsertStmt = $pdo->prepare(
+                    "INSERT INTO gas_prices (chain_id, gas_price_wei, native_token_price_usd, updated_at)
+                     VALUES (?, ?, ?, NOW()) AS new_gp
+                     ON DUPLICATE KEY UPDATE
+                     native_token_price_usd = new_gp.native_token_price_usd, updated_at = NOW()"
+                );
+                $upsertStmt->execute([$chainId, $gasPriceWei, $nativeTokenPriceUSD]);
+            } else {
+                // If API fails, use the stale price if available, otherwise fail
+                if ($gasPriceData) {
+                    $nativeTokenPriceUSD = floatval($gasPriceData['native_token_price_usd']);
+                } else {
+                    throw new Exception("Could not fetch live price and no cached price available for $chainId.", 503);
+                }
+            }
+        } else {
+            $nativeTokenPriceUSD = floatval($gasPriceData['native_token_price_usd']);
+        }
+
+        if ($nativeTokenPriceUSD <= 0) {
+            throw new Exception("Native token price is zero or invalid for $chainId.", 404);
+        }
     }
 
     // Use the fetched or default gas price
-    $gasPriceWei = $gasPriceData['gas_price_wei'] ?? 20000000000; // Default 20 Gwei
+    $gasPriceWei = $gasPriceData ? $gasPriceData['gas_price_wei'] : 20000000000; // Default 20 Gwei
 
     $stmt = $pdo->prepare("SELECT gas_estimate FROM available_contracts WHERE chain_id = ? AND tier_id = ? AND template_id = ?");
     $stmt->execute([$chainId, $tierId, $templateId]);
@@ -176,7 +179,7 @@ try {
     if (!$tier) {
         throw new Exception('Tier not found', 404);
     }
-    $platformFeeUSD = floatval($tier['platform_fee_usd']);
+    $platformFeeUSD = $isTestnet ? 0.0 : floatval($tier['platform_fee_usd']);
 
     $gasEstimate = intval($contract['gas_estimate']);
     $gasCostNative = $isSolana ? $gasEstimate / 1e9 : ($gasEstimate * $gasPriceWei) / 1e18;
@@ -198,7 +201,9 @@ try {
         'platform_fee_usd' => number_format($platformFeeUSD, 2),
         'total_cost_usd' => number_format($totalCostUSD, 2),
         'native_token' => $nativeToken,
-        'unit' => $isSolana ? 'lamports' : 'gas'
+        'unit' => $isSolana ? 'lamports' : 'gas',
+        'is_testnet' => $isTestnet,
+        'cost_label' => $isTestnet ? 'Free (testnet): gas is paid in free test ' . $nativeToken : null
         // *** END FIX ***
     ]);
 
