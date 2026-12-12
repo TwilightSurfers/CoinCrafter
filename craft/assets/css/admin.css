@@ -1,0 +1,541 @@
+/* /craft/assets/css/admin.css - TABULATOR MIGRATION */
+
+@import url('https://fonts.googleapis.com/css2?family=Arvo:wght@400;700&family=Lato:wght@400;700&display=swap');
+@import url('https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css');
+
+/* ============================================
+   BASE STYLES
+   ============================================ */
+body {
+    background-color: #f8f9fa;
+    font-family: 'Lato', sans-serif;
+    font-size: 14px;
+}
+
+h1, h2, h3, h4, h5, h6, .card-title, .navbar-brand {
+    font-family: 'Arvo', serif;
+}
+
+.navbar {
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+}
+
+/* ============================================
+   CARDS & CONTAINERS
+   ============================================ */
+.card {
+    border: none;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+}
+
+.card-header {
+    border-bottom: 2px solid rgba(255,255,255,0.2);
+    font-weight: 600;
+}
+
+.card-header small {
+    opacity: 0.9;
+    display: block;
+    margin-top: 0.25rem;
+}
+
+/* ============================================
+   TABULATOR STYLES (Replaces DataTables)
+   ============================================ */
+
+/* Main Tabulator container */
+.tabulator {
+    background-color: white;
+    border: 1px solid #dee2e6;
+    border-radius: 0.5rem;
+    font-size: 0.85rem;
+    overflow: hidden;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+/* Header styling */
+.tabulator .tabulator-header {
+    background-color: #343a40;
+    border-bottom: 2px solid #dee2e6;
+}
+
+.tabulator .tabulator-header .tabulator-col {
+    background-color: #343a40;
+    color: white;
+    font-weight: 600;
+    border-right: 1px solid #495057;
+}
+
+.tabulator .tabulator-header .tabulator-col:last-child {
+    border-right: none;
+}
+
+.tabulator .tabulator-header .tabulator-col .tabulator-col-content {
+    padding: 0.75rem;
+}
+
+.tabulator .tabulator-header .tabulator-col .tabulator-col-title {
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+/* Header filter styling */
+.tabulator .tabulator-header-filter input {
+    background: rgba(255,255,255,0.9);
+    border: 1px solid #6c757d;
+    border-radius: 0.25rem;
+    color: #495057;
+    font-size: 0.75rem;
+    padding: 0.25rem 0.5rem;
+    width: 100%;
+}
+
+.tabulator .tabulator-header-filter input:focus {
+    background: white;
+    border-color: #80bdff;
+    box-shadow: 0 0 0 0.2rem rgba(0,123,255,0.25);
+    outline: none;
+}
+
+/* Row styling */
+.tabulator .tabulator-tableHolder .tabulator-table .tabulator-row {
+    border-bottom: 1px solid #dee2e6;
+    min-height: 35px;
+}
+
+.tabulator .tabulator-tableHolder .tabulator-table .tabulator-row:nth-child(even) {
+    background-color: rgba(0,0,0,0.02);
+}
+
+.tabulator .tabulator-tableHolder .tabulator-table .tabulator-row:hover {
+    background-color: #f8f9fa !important;
+    cursor: pointer;
+}
+
+.tabulator .tabulator-tableHolder .tabulator-table .tabulator-row.tabulator-selected {
+    background-color: #e3f2fd !important;
+    border-left: 4px solid #2196f3;
+}
+
+.tabulator .tabulator-tableHolder .tabulator-table .tabulator-row.tabulator-selected:hover {
+    background-color: #e3f2fd !important;
+}
+
+/* Cell styling */
+.tabulator .tabulator-tableHolder .tabulator-table .tabulator-row .tabulator-cell {
+    border-right: 1px solid #dee2e6;
+    padding: 0.75rem;
+    vertical-align: middle;
+    font-size: 0.85rem;
+}
+
+.tabulator .tabulator-tableHolder .tabulator-table .tabulator-row .tabulator-cell:last-child {
+    border-right: none;
+}
+
+/* Responsive collapsed rows */
+.tabulator .tabulator-tableHolder .tabulator-table .tabulator-row .tabulator-responsive-collapse {
+    border-top: 1px solid #dee2e6;
+    background: #f8f9fa;
+    padding: 0.75rem;
+}
+
+.tabulator .tabulator-tableHolder .tabulator-table .tabulator-row .tabulator-responsive-collapse-toggle {
+    background: #007bff;
+    color: white;
+    border-radius: 0.25rem;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.75rem;
+}
+
+/* Pagination styling */
+.tabulator .tabulator-footer {
+    background-color: #f8f9fa;
+    border-top: 1px solid #dee2e6;
+    padding: 0.75rem 1rem;
+}
+
+.tabulator .tabulator-footer .tabulator-page {
+    background: white;
+    border: 1px solid #dee2e6;
+    color: #495057;
+    margin: 0 0.125rem;
+    padding: 0.375rem 0.75rem;
+    border-radius: 0.25rem;
+    font-size: 0.875rem;
+}
+
+.tabulator .tabulator-footer .tabulator-page:hover {
+    background-color: #e9ecef;
+    border-color: #adb5bd;
+}
+
+.tabulator .tabulator-footer .tabulator-page.active {
+    background-color: #007bff;
+    border-color: #007bff;
+    color: white;
+}
+
+.tabulator .tabulator-footer .tabulator-page.disabled {
+    background-color: #f8f9fa;
+    border-color: #dee2e6;
+    color: #6c757d;
+    cursor: not-allowed;
+}
+
+/* Page size selector */
+.tabulator .tabulator-footer .tabulator-paginator .tabulator-page-size {
+    background: white;
+    border: 1px solid #dee2e6;
+    border-radius: 0.25rem;
+    color: #495057;
+    font-size: 0.875rem;
+    padding: 0.375rem 0.75rem;
+    margin: 0 0.5rem;
+}
+
+/* Column resize handle */
+.tabulator .tabulator-header .tabulator-col .tabulator-col-resize-handle {
+    background: rgba(255,255,255,0.3);
+    width: 4px;
+}
+
+.tabulator .tabulator-header .tabulator-col .tabulator-col-resize-handle:hover {
+    background: rgba(255,255,255,0.6);
+}
+
+/* Loading spinner */
+.tabulator .tabulator-loader {
+    background: rgba(255,255,255,0.9);
+}
+
+.tabulator .tabulator-loader .tabulator-loader-msg {
+    color: #007bff;
+    font-weight: 500;
+}
+
+/* ============================================
+   TABLE CONTAINER (Updated for Tabulator)
+   ============================================ */   
+
+/* Custom scrollbar for Tabulator */
+.tabulator .tabulator-tableHolder::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+.tabulator .tabulator-tableHolder::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 4px;
+}
+
+.tabulator .tabulator-tableHolder::-webkit-scrollbar-thumb {
+    background: #c1c1c1;
+    border-radius: 4px;
+}
+
+.tabulator .tabulator-tableHolder::-webkit-scrollbar-thumb:hover {
+    background: #a8a8a8;
+}
+
+/* ============================================
+   BUTTONS & ACTIONS
+   ============================================ */
+.btn {
+    font-weight: 500;
+    border-radius: 0.375rem;
+    transition: all 0.15s ease-in-out;
+}
+
+.btn-primary {
+    background-color: #0d6efd;
+    border-color: #0d6efd;
+}
+
+.btn-primary:hover {
+    background-color: #0b5ed7;
+    border-color: #0a58ca;
+    transform: translateY(-1px);
+}
+
+.btn-success {
+    background-color: #198754;
+    border-color: #198754;
+}
+
+.btn-success:hover {
+    background-color: #157347;
+    border-color: #146c43;
+    transform: translateY(-1px);
+}
+
+.btn-danger {
+    background-color: #dc3545;
+    border-color: #dc3545;
+}
+
+.btn-danger:hover {
+    background-color: #bb2d3b;
+    border-color: #b02a37;
+    transform: translateY(-1px);
+}
+
+.btn-outline-primary:hover,
+.btn-outline-success:hover,
+.btn-outline-info:hover,
+.btn-outline-danger:hover {
+    transform: translateY(-1px);
+}
+
+/* Action buttons for database management */
+.btn-action {
+    font-size: 0.75rem;
+    padding: 0.25rem 0.6rem;
+    margin: 0 0.1rem;
+    border-radius: 0.25rem;
+    font-weight: 500;
+    min-width: 60px;
+}
+
+.action-buttons {
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.action-buttons.show {
+    opacity: 1;
+    animation: fadeIn 0.3s ease-in-out;
+}
+
+.action-buttons:disabled {
+    opacity: 0.4;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+/* ============================================
+   FORMS & VALIDATION
+   ============================================ */
+.form-label {
+    font-weight: 600;
+    color: #495057;
+    margin-bottom: 0.5rem;
+}
+
+.form-label i {
+    width: 16px;
+    text-align: center;
+    margin-right: 0.5rem;
+    opacity: 0.7;
+}
+
+.form-label .text-danger {
+    font-weight: bold;
+}
+
+.form-control,
+.form-select {
+    border: 1px solid #ced4da;
+    border-radius: 0.375rem;
+    transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+}
+
+.form-control:focus,
+.form-select:focus {
+    outline: none;
+    border-color: #86b7fe;
+    box-shadow: 0 0 0 0.25rem rgba(13, 110, 253, 0.25);
+}
+
+.form-control.is-invalid {
+    border-color: #dc3545;
+    box-shadow: 0 0 0 0.2rem rgba(220,53,69,0.25);
+}
+
+.was-validated .form-control:valid {
+    border-color: #28a745;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3e%3cpath fill='%2328a745' d='m2.3 6.73.8.8 3.3-3.3.8-.8L4.1 0 2.3 1.8l.8.8L6.2 5.7'/%3e%3c/svg%3e");
+    background-repeat: no-repeat;
+    background-position: right calc(0.375em + 0.1875rem) center;
+    background-size: calc(0.75em + 0.375rem) calc(0.75em + 0.375rem);
+}
+
+.form-text {
+    font-size: 0.75rem;
+    color: #6c757d;
+}
+
+/* ============================================
+   MODALS
+   ============================================ */
+.modal-dialog {
+    margin: 1.75rem auto;
+}
+
+.modal-content {
+    border: none;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    border-radius: 0.5rem;
+}
+
+.modal-header {
+    background-color: #f8f9fa;
+    border-bottom: 1px solid #dee2e6;
+    border-radius: 0.5rem 0.5rem 0 0;
+}
+
+.modal-title {
+    font-weight: 600;
+    color: #495057;
+}
+
+.modal-body {
+    padding: 1.5rem;
+}
+
+.modal-footer {
+    background-color: #f8f9fa;
+    border-top: 1px solid #dee2e6;
+    border-radius: 0 0 0.5rem 0.5rem;
+}
+
+/* ============================================
+   ALERTS & BADGES
+   ============================================ */
+.alert {
+    border: none;
+    border-radius: 0.5rem;
+    font-weight: 500;
+}
+
+.alert-success {
+    background-color: #d1edff;
+    color: #0f5132;
+}
+
+.alert-danger {
+    background-color: #f8d7da;
+    color: #721c24;
+}
+
+.badge {
+    font-size: 0.7rem;
+    font-weight: 500;
+    padding: 0.35rem 0.65rem;
+}
+
+/* ============================================
+   UTILITIES
+   ============================================ */
+.d-inline {
+    display: inline !important;
+}
+
+.spinner-border {
+    width: 3rem;
+    height: 3rem;
+}
+
+/* Text truncation helper classes */
+.text-truncate-cell {
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.text-truncate-cell:hover {
+    overflow: visible;
+    white-space: normal;
+    max-width: none;
+    background-color: #fff3cd;
+    position: relative;
+    z-index: 10;
+}
+
+/* ============================================
+   RESPONSIVE
+   ============================================ */
+@media (max-width: 768px) {
+    .tabulator {
+        font-size: 0.8rem;
+    }
+    
+    .tabulator .tabulator-header .tabulator-col .tabulator-col-content {
+        padding: 0.5rem;
+    }
+    
+    .tabulator .tabulator-tableHolder .tabulator-table .tabulator-row .tabulator-cell {
+        padding: 0.5rem;
+    }
+    
+    .btn-action {
+        font-size: 0.7rem;
+        padding: 0.2rem 0.4rem;
+        min-width: 50px;
+    }
+    
+    .modal-dialog {
+        margin: 0.5rem;
+    }
+    
+    .container-fluid .row > .col-md-6 {
+        margin-bottom: 1rem;
+    }
+    
+    .card {
+        margin-bottom: 1rem;
+    }
+}
+
+/* ============================================
+   TABULATOR THEME OVERRIDES
+   ============================================ */
+
+/* Make sure Tabulator plays nice with Bootstrap */
+.tabulator .tabulator-footer .tabulator-paginator {
+    color: #495057;
+    font-size: 0.875rem;
+}
+
+.tabulator .tabulator-footer .tabulator-paginator .tabulator-page-counter {
+    margin: 0 1rem;
+    color: #6c757d;
+}
+
+/* Ensure proper spacing in footer */
+.tabulator .tabulator-footer .tabulator-paginator > * {
+    margin: 0 0.25rem;
+}
+
+/* Custom styling for better integration */
+.tabulator-cell .text-muted {
+    color: #6c757d !important;
+    font-style: italic;
+}
+
+/* Improve column header spacing */
+.tabulator .tabulator-header .tabulator-col .tabulator-header-filter {
+    padding: 0.25rem;
+}
+
+/* Responsive collapse improvements */
+@media (max-width: 768px) {
+    .tabulator .tabulator-tableHolder .tabulator-table .tabulator-row .tabulator-responsive-collapse {
+        font-size: 0.8rem;
+    }
+    
+    .tabulator .tabulator-tableHolder .tabulator-table .tabulator-row .tabulator-responsive-collapse-toggle {
+        font-size: 0.7rem;
+        padding: 0.2rem 0.4rem;
+    }
+}

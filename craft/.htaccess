@@ -1,0 +1,41 @@
+# /craft/.htaccess
+
+# ── Sensitive file types (Apache 2.4 syntax) ─────────────────────────────────
+<FilesMatch "^(config\.php|db-config\.php|config\.example\.php|config\.docker\.php|composer\.(json|lock)|package(-lock)?\.json|upload-and-refresh\.cmd|\.installed)$">
+    Require all denied
+</FilesMatch>
+<FilesMatch "\.(key|sql|log|sol|bin|md|cmd)$">
+    Require all denied
+</FilesMatch>
+# Dotfiles such as storage/.encryption_key, .env, .git
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+# ── Sensitive directories (no direct web access) ──────────────────────────────
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(database|cron|classes|includes|storage|vendor|scripts|node_modules)(/|$) - [F,L]
+</IfModule>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteBase /craft/
+
+    # IMPORTANT: Add this condition to prevent API calls from being rewritten
+    RewriteCond %{REQUEST_URI} !^/craft/api/.*$
+
+    # Standard front controller logic
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    # Point to the correct main application file
+    RewriteRule . /craft/coins/create-crypto-token.php [L]
+</IfModule>
+
+# Your existing Content Security Policy (no changes needed here)
+<IfModule mod_headers.c>
+    Header unset Content-Security-Policy
+    # FIX: Updated script-src to include Google's CDN for jQuery and remove outdated links.
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://ajax.googleapis.com https://unpkg.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com https://cdnjs.cloudflare.com data:; img-src 'self' data:; connect-src 'self' https://cdn.jsdelivr.net https://unpkg.com https://*.coingecko.com https://*.infura.io https://*.binance.org https://*.polygon-rpc.com https://*.avax.network https://*.base.org https://*.solana.com;"
+    Header set X-SG-Optimizer-Bypass "1"
+</IfModule>

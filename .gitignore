@@ -1,0 +1,43 @@
+# ── Secrets and server-only state (never commit) ─────────────────────────────
+craft/config.php
+craft/db-config.php
+craft/storage/.encryption_key
+craft/storage/logs/
+craft/storage/sessions/
+craft/storage/temp/
+craft/storage/app_debug
+craft/.installed
+.env
+.env.*
+!.env.example
+
+# ── Dependencies (install with composer / npm) ───────────────────────────────
+vendor/
+craft/vendor/
+craft/assets/vendor/
+node_modules/
+
+# ── Database dumps: only the schema, seed and migrations are tracked ─────────
+*.sql
+!craft/database/schema-safe.sql
+!craft/database/seed-data.sql
+!craft/database/migrations/
+!craft/database/migrations/*.sql
+
+# ── Local tooling ────────────────────────────────────────────────────────────
+.claude/
+craft/.claude/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+*.swp
+*~
+
+# ── Elmer's PC reference folders and archives (never stage) ──────────────────
+New-Options/
+docs/
+*.rar
+*.zip
+desktop.ini

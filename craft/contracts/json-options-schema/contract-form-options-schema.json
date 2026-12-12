@@ -1,0 +1,127 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "contract_name": {
+      "type": "string",
+      "description": "Name of the contract (e.g., SafeMoon Enhanced)",
+      "minLength": 1
+    },
+    "tier": {
+      "type": "string",
+      "enum": ["Basic", "Advanced", "Premium"],
+      "description": "Tier of the contract"
+    },
+    "platform": {
+      "type": "string",
+      "enum": ["EVM Chains", "Solana"],
+      "description": "Blockchain platform"
+    },
+    "form_group": {
+      "type": "string",
+      "description": "CSS class for the form container",
+      "enum": ["contract-fields"],
+      "default": "contract-fields"
+    },
+    "form_options": {
+      "type": "array",
+      "description": "List of form fields for the Configure Token section",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique identifier for the form field (e.g., token_name)",
+            "minLength": 1
+          },
+          "label": {
+            "type": "string",
+            "description": "Display label for the form field",
+            "minLength": 1
+          },
+          "label_for": {
+            "type": "string",
+            "description": "Value for the label's 'for' attribute, matching the field id",
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "enum": ["text", "select", "radio", "checkbox"],
+            "description": "Type of form control"
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Whether the field is mandatory"
+          },
+          "default": {
+            "type": ["string", "number", "boolean", "null"],
+            "description": "Default value for the field (e.g., pre-selected option)"
+          },
+          "disabled": {
+            "type": "boolean",
+            "description": "Whether the field is disabled by default",
+            "default": false
+          },
+          "pattern": {
+            "type": "string",
+            "description": "Regex pattern for validation (for text fields)"
+          },
+          "placeholder": {
+            "type": "string",
+            "description": "Placeholder text for the input"
+          },
+          "maxlength": {
+            "type": "integer",
+            "description": "Maximum length for text input"
+          },
+          "inputmode": {
+            "type": "string",
+            "description": "Input mode for the field (e.g., numeric)"
+          },
+          "tooltip": {
+            "type": "string",
+            "description": "Tooltip text for the field"
+          },
+          "error_message": {
+            "type": "string",
+            "description": "Error message for invalid input"
+          },
+          "description": {
+            "type": "string",
+            "description": "Help text or description for the field"
+          },
+          "group": {
+            "type": "string",
+            "description": "Category or group for the field (e.g., Basic Settings, Tax Settings)",
+            "minLength": 1
+          },
+          "column": {
+            "type": "string",
+            "enum": ["left", "right"],
+            "description": "Column placement in two-column layout"
+          },
+          "options": {
+            "type": "array",
+            "description": "List of options for select/radio fields",
+            "items": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": ["string", "number"],
+                  "description": "Value of the option"
+                },
+                "label": {
+                  "type": "string",
+                  "description": "Display text for the option"
+                }
+              },
+              "required": ["value", "label"]
+            }
+          }
+        },
+        "required": ["id", "label", "label_for", "type", "required", "column"]
+      }
+    }
+  },
+  "required": ["contract_name", "tier", "platform", "form_group", "form_options"]
+}

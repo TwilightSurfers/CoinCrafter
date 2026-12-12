@@ -1,0 +1,51 @@
+# Local mirror: docker compose up  ->  http://localhost:8080/craft/
+# No real secrets: craft/config.docker.php (env-driven) is mounted as config.php
+# inside the container only.
+services:
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    ports:
+      - "8080:80"
+    environment:
+      COINCRAFTER_DOCKER: "1"
+      CC_DB_HOST: db
+      CC_DB_NAME: coincrafter
+      CC_DB_USER: coincrafter
+      CC_DB_PASS: coincrafter-local
+      CC_ALLOW_INSTALL: "1"
+    volumes:
+      - ./craft:/var/www/html/craft
+      - ./craft/config.docker.php:/var/www/html/craft/config.php:ro
+      - craft_vendor:/var/www/html/craft/vendor
+      - craft_storage:/var/www/html/craft/storage
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # MySQL 8 (not MariaDB): seed-data.sql and the migration use MySQL 8 row-alias upserts.
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: coincrafter
+      MYSQL_USER: coincrafter
+      MYSQL_PASSWORD: coincrafter-local
+      MYSQL_ROOT_PASSWORD: coincrafter-root-local
+    ports:
+      - "127.0.0.1:33060:3306"
+    volumes:
+      - ./craft/database/schema-safe.sql:/docker-entrypoint-initdb.d/01-schema-safe.sql:ro
+      - ./craft/database/migrations/2026-12-12-fix-deployments-and-fees.sql:/docker-entrypoint-initdb.d/02-migration-2026-12-12.sql:ro
+      - ./craft/database/seed-data.sql:/docker-entrypoint-initdb.d/03-seed-data.sql:ro
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-ucoincrafter", "-pcoincrafter-local"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  db_data:
+  craft_vendor:
+  craft_storage:

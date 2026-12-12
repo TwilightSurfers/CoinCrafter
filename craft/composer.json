@@ -1,0 +1,18 @@
+{
+    "name": "twilightsurfers/coincrafter-craft",
+    "description": "Coin Crafter Pro token deployment app (craft/)",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": ">=8.2",
+        "mpdf/mpdf": "^8.3",
+        "phpmailer/phpmailer": "^7.5"
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "sort-packages": true,
+        "platform": {
+            "php": "8.2.0"
+        }
+    }
+}
