@@ -165,12 +165,14 @@ if grep -nE "<script[^>]+solana" "$CRAFT/coins/create-crypto-token.php"; then
 fi
 echo "   [13] solana.bundle.js present, generated, loaded on demand"
 
-# 14. Solana mainnet stays gated until Devnet is signed off; only the Basic templates mint.
-grep -qF "const CC_SOL_ENABLED_CHAINS = ['SOLDEV'];" "$CRAFT/includes/solana.php" \
-    || fail "CC_SOL_ENABLED_CHAINS must be exactly ['SOLDEV'] (SOL mainnet is coming soon)"
+# 14. Solana Devnet and mainnet are live; the faucet tip is Devnet-only.
+grep -qF "const CC_SOL_ENABLED_CHAINS = ['SOLDEV', 'SOL'];" "$CRAFT/includes/solana.php" \
+    || fail "CC_SOL_ENABLED_CHAINS must be exactly ['SOLDEV', 'SOL']"
+grep -qE "faucet_url'\] = .*is_testnet" "$CRAFT/coins/create-crypto-token.php" \
+    || fail "create-crypto-token.php must offer the Solana faucet tip on testnets only"
 grep -q "cc_sol_chain_enabled" "$CRAFT/coins/create-crypto-token.php" && grep -q "cc_sol_chain_enabled" "$DEPLOY" \
     || fail "page and deploy API must both gate Solana chains with cc_sol_chain_enabled()"
-echo "   [14] SOL mainnet gated; SOLDEV live"
+echo "   [14] SOL + SOLDEV live; faucet tip on Devnet only"
 
 # 15. Solana unit tests (PHP always; JS when craft/node_modules is installed).
 "${PHP_STRICT[@]}" "$ROOT/scripts/tests/solana-verify.test.php" >/tmp/cc-sol-php.$$ 2>&1 || { cat /tmp/cc-sol-php.$$; fail "scripts/tests/solana-verify.test.php failed"; }
@@ -265,19 +267,24 @@ if hits="$(grep -nE "'(OpenZeppelin Governor|ERC-4626)'" "$CRAFT/database/seed-d
 fi
 echo "   [24] honest Premium names (no BUSD / OpenZeppelin / strict ERC-4626 claims)"
 
-# 25. Premium EVM templates are live on testnets; mainnet Premium stays COMING_SOON.
+# 25. Premium EVM templates are live on testnets and (Phase 4) on every EVM mainnet.
 MIG2="$CRAFT/database/migrations/2026-12-12-phase2-premium-testnets-and-cleanup.sql"
 [ -f "$MIG2" ] || fail "missing $(rel "$MIG2")"
 grep -q "06-migration-2026-12-12-phase2.sql" "$ROOT/docker-compose.yml" || fail "docker-compose.yml does not load the Phase 2 migration (initdb 06)"
-if grep -nE "^\('(ETH|BNB|POLY|AVAX|BASE)', 'PREMIUM', .*'ACTIVE'" "$CRAFT/database/seed-data.sql"; then
-    fail "seed-data.sql makes a mainnet Premium row ACTIVE"
+MIG4="$CRAFT/database/migrations/2026-12-12-phase4-mainnet-premium-and-solana.sql"
+[ -f "$MIG4" ] || fail "missing $(rel "$MIG4")"
+grep -q "07-migration-2026-12-12-phase4.sql" "$ROOT/docker-compose.yml" || fail "docker-compose.yml does not load the Phase 4 migration (initdb 07)"
+grep -qF "database/migrations/2026-12-12-phase4-mainnet-premium-and-solana.sql" "$CRAFT/install.php" || fail "install.php does not apply the Phase 4 migration"
+if hits="$(grep -n "COMING_SOON" "$CRAFT/database/seed-data.sql" "$MIG4" | grep -E "'PREMIUM'|SOL")"; then
+    fail "a mainnet Premium or Solana row is still COMING_SOON:"$'\n'"$hits"
 fi
-# install.php seeds from the same files, in the same order, as docker-compose initdb 02-06.
+# The block shapes and the 6 x 5 coverage are asserted by forms-and-artifacts.test.php ([23]).
+# install.php seeds from the same files, in the same order, as docker-compose initdb 02-07.
 compose_files="$(grep -oE "craft/database/[^:]+\.sql:/docker-entrypoint-initdb\.d/0[2-9]" "$ROOT/docker-compose.yml" | sed -E 's#^craft/##; s#:.*##')"
 install_files="$(sed -n "/const CC_INSTALL_SQL_FILES/,/];/p" "$CRAFT/install.php" | grep -oE "database/[^']+\.sql")"
 [ -n "$install_files" ] && [ "$compose_files" = "$install_files" ] \
-    || fail "install.php CC_INSTALL_SQL_FILES differs from docker-compose.yml initdb 02-06"
-echo "   [25] Premium testnets ACTIVE, mainnet Premium COMING_SOON, installer == docker seed order"
+    || fail "install.php CC_INSTALL_SQL_FILES differs from docker-compose.yml initdb 02-07"
+echo "   [25] Premium ACTIVE on testnets + mainnets (Phase 4 migration in docker + installer, same order)"
 
 # 26. CORS: APIs are same-origin only (no reflected Origin, no bare-host ACAO, no credentials).
 if hits="$(grep -rnE "Access-Control-Allow-(Origin|Credentials)|HTTP_ORIGIN" "$CRAFT/api" "$CRAFT/admin" "$CRAFT/includes" --include='*.php')"; then
@@ -349,6 +356,30 @@ if [ -f "$CRAFT/node_modules/solc/package.json" ]; then
     [ "$installed" = "$SOLC_PIN" ] || fail "installed solc $installed != pinned $SOLC_PIN (cd craft && npm ci)"
 fi
 echo "   [32] pragma solidity $SOLC_PIN everywhere == pinned solc"
+
+echo
+# 33. Owner mint() disclosure matches the Solidity: every template whose .sol has an owner-only
+#     mint() shows the Step 4 note and the PDF line; no other template does.
+"${PHP_STRICT[@]}" "$ROOT/scripts/tests/owner-mint-disclosure.test.php" >/tmp/cc-mint.$$ 2>&1 || { grep -v '^PASS' /tmp/cc-mint.$$; fail "scripts/tests/owner-mint-disclosure.test.php failed"; }
+grep -qE "$php_diag" /tmp/cc-mint.$$ && fail "scripts/tests/owner-mint-disclosure.test.php printed PHP diagnostics under E_ALL"
+echo "   [33] $(tail -1 /tmp/cc-mint.$$) (owner mint() disclosure == .sol)"
+rm -f /tmp/cc-mint.$$
+
+# 34. Solana options are real: one spec (craft/contracts/solana-templates.json) drives the bundle
+#     and the server, and the retired fake fields never come back. Per-field wiring for every
+#     template is asserted by forms-and-artifacts.test.php ([23]).
+SPEC="$CRAFT/contracts/solana-templates.json"
+php -r 'exit(count(json_decode(file_get_contents($argv[1]), true)["templates"] ?? []) === 6 ? 0 : 1);' "$SPEC" || fail "$(rel "$SPEC") must define all 6 Solana templates"
+grep -q "solana-templates.json" "$ROOT/scripts/solana/entry.mjs" || fail "scripts/solana/entry.mjs must import solana-templates.json"
+grep -q "solana-templates.json" "$CRAFT/includes/solana.php" || fail "includes/solana.php must read solana-templates.json"
+if hits="$(grep -lE '"(confidential_transfers|governance_tax|yield_tax)"' "$CRAFT"/contracts/json-options/Solana_*.json)"; then
+    fail "retired fake Solana fields are back:"$'\n'"$hits"
+fi
+if hits="$(grep -n "CC_SOL_TEMPLATE_PROGRAMS" -r "$CRAFT" "$ROOT/scripts" --include='*.php' --include='*.js' --include='*.mjs' | grep -v -E '/(vendor|node_modules)/')"; then
+    fail "CC_SOL_TEMPLATE_PROGRAMS was replaced by solana-templates.json:"$'\n'"$hits"
+fi
+[ -f "$ROOT/scripts/tests/fixtures/solana-simulated-mints.json" ] || fail "missing scripts/tests/fixtures/solana-simulated-mints.json (node scripts/tests/solana-bundle.test.mjs --devnet --mainnet --write-fixture)"
+echo "   [34] Solana spec shared by bundle + server; no fake Solana fields"
 
 echo
 if [ "$errors" -gt 0 ]; then

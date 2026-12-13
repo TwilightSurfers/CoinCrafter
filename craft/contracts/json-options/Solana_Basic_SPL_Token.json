@@ -98,6 +98,14 @@
       "description": "Classic SPL stores name & symbol off-chain. Until Metaplex metadata is added, Phantom shows this token by its mint address. Pick Basic Token-2022 to store name & symbol natively on-chain.",
       "group": "Basic Settings",
       "column": "right"
+    },
+    {
+      "id": "owner_mint_note",
+      "label": "Owner powers: mint",
+      "type": "note",
+      "description": "Disclosure: your wallet keeps the mint authority, so it can mint more tokens at any time. This is public on-chain. Pick an Advanced or Premium template to launch with a fixed supply.",
+      "group": "Basic Settings",
+      "column": "left"
     }
   ]
 }

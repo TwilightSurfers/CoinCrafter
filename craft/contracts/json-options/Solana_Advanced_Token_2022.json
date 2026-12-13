@@ -68,12 +68,45 @@
       "column": "right"
     },
     {
+      "id": "decimals",
+      "label": "Decimals",
+      "label_for": "decimals",
+      "type": "select",
+      "required": true,
+      "default": "6",
+      "options": [
+        { "value": "0", "label": "0" },
+        { "value": "1", "label": "1" },
+        { "value": "2", "label": "2" },
+        { "value": "3", "label": "3" },
+        { "value": "4", "label": "4" },
+        { "value": "5", "label": "5" },
+        { "value": "6", "label": "6 (default)" },
+        { "value": "7", "label": "7" },
+        { "value": "8", "label": "8" },
+        { "value": "9", "label": "9" }
+      ],
+      "tooltip": "Places after the decimal point (0-9, default 6). Initial supply × 10^decimals must fit in a u64: 18,446,744,073,709,551,615.",
+      "error_message": "Initial supply × 10^decimals must be at most 18,446,744,073,709,551,615. Lower the supply or the decimals.",
+      "group": "Basic Settings",
+      "column": "left"
+    },
+    {
+      "id": "t22_metadata_note",
+      "label": "Name & symbol storage",
+      "type": "note",
+      "description": "Token-2022 stores your name & symbol on-chain, on the mint itself (MetadataPointer + TokenMetadata extensions). No Metaplex needed.",
+      "group": "Basic Settings",
+      "column": "right"
+    },
+    {
       "id": "transfer_fee",
       "label": "Transfer Fee (%)",
       "label_for": "transfer_fee",
       "type": "select",
       "required": true,
       "options": [
+        { "value": "0", "label": "No transfer fee" },
         { "value": "0.5", "label": "0.5%" },
         { "value": "1", "label": "1%" },
         { "value": "1.5", "label": "1.5%" },
@@ -95,21 +128,39 @@
         { "value": "9.5", "label": "9.5%" },
         { "value": "10", "label": "10%" }
       ],
-      "tooltip": "Percentage fee charged on every token transfer",
-      "error_message": "Select a transfer fee percentage.",
-      "group": "Tax Settings",
+      "default": "0",
+      "description": "Token-2022 TransferFee extension: this share of every transfer is withheld for you. Pick \"No transfer fee\" to skip it.",
+      "group": "Token-2022 Extensions",
       "column": "left"
     },
     {
-      "id": "confidential_transfers",
-      "label": "Enable Confidential Transfers",
-      "label_for": "confidential_transfers",
-      "type": "checkbox",
+      "id": "transfer_fee_max",
+      "label": "Maximum Fee per Transfer (tokens, optional)",
+      "label_for": "transfer_fee_max",
+      "type": "text",
       "required": false,
-      "tooltip": "Hides transfer amounts using zero-knowledge proofs (Token-2022 extension)",
-      "description": "When enabled, transfer amounts are hidden on-chain using the Token-2022 confidential transfer extension.",
-      "group": "Advanced Extensions",
-      "column": "left"
+      "pattern": "^[1-9][0-9]{0,14}$",
+      "placeholder": "Blank = no cap",
+      "maxlength": 15,
+      "inputmode": "numeric",
+      "description": "Caps the fee on a single transfer, in whole tokens. Blank = no cap (up to the full supply).",
+      "error_message": "Enter a whole number of tokens (no decimals).",
+      "group": "Token-2022 Extensions",
+      "column": "right"
+    },
+    {
+      "id": "metadata_uri",
+      "label": "Metadata URI (optional)",
+      "label_for": "metadata_uri",
+      "type": "text",
+      "required": false,
+      "pattern": "^https://[A-Za-z0-9._~:\\/?#=&%+\\-]{1,112}$",
+      "placeholder": "https://arweave.net/...",
+      "maxlength": 120,
+      "description": "Optional https:// link to your token JSON (image, description), stored on-chain in the TokenMetadata extension. Up to 120 characters.",
+      "error_message": "Enter an https:// link up to 120 characters (no spaces).",
+      "group": "Token-2022 Extensions",
+      "column": "right"
     },
     {
       "id": "non_transferable",
@@ -117,10 +168,37 @@
       "label_for": "non_transferable",
       "type": "checkbox",
       "required": false,
-      "tooltip": "Prevents token holders from transferring tokens to other wallets",
-      "description": "When enabled, tokens are bound to the recipient wallet and cannot be transferred (Token-2022 non-transferable extension).",
-      "group": "Advanced Extensions",
+      "description": "Token-2022 NonTransferable extension: holders can never transfer the token to another wallet. It can still be burned.",
+      "group": "Token-2022 Extensions",
+      "column": "left"
+    },
+    {
+      "id": "revoke_mint_authority",
+      "label": "Fixed supply: revoke mint authority",
+      "label_for": "revoke_mint_authority",
+      "type": "checkbox",
+      "required": false,
+      "description": "After the initial supply is minted, the mint authority is set to none in the same transaction. Nobody, including you, can ever mint more. Cannot be undone.",
+      "group": "Authorities",
+      "column": "left"
+    },
+    {
+      "id": "freeze_authority",
+      "label": "Keep freeze authority",
+      "label_for": "freeze_authority",
+      "type": "checkbox",
+      "required": false,
+      "description": "Your wallet keeps the power to freeze any holder's token account. Leave unticked for no freeze authority (most DEXs and buyers prefer that).",
+      "group": "Authorities",
       "column": "right"
+    },
+    {
+      "id": "owner_mint_note",
+      "label": "Owner powers: mint",
+      "type": "note",
+      "description": "Disclosure: unless you tick \"Fixed supply\", your wallet keeps the mint authority and can mint more tokens at any time. This is public on-chain.",
+      "group": "Authorities",
+      "column": "left"
     }
   ]
 }

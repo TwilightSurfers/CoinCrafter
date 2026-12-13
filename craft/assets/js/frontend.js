@@ -265,15 +265,23 @@ class CoinCrafterFrontend {
             'decimals': 'Places after the decimal point (0-9, default 6). Initial supply × 10^decimals must fit in a u64.',
             'marketing_wallet': 'Enter a valid Ethereum address (0x followed by 40 hexadecimal characters).',
             'liquidity_wallet': 'Enter a valid Ethereum address (0x followed by 40 hexadecimal characters).',
-            'treasury_wallet': 'Enter a valid wallet address for this chain (0x… on EVM, base58 on Solana). Leave blank to use your connected wallet.',
-            'staking_wallet': 'Enter a valid wallet address for this chain (0x… on EVM, base58 on Solana). Leave blank to use your connected wallet.',
+            'treasury_wallet': 'Enter a valid wallet address for this chain (0x… on EVM, base58 on Solana). EVM: leave blank to use your connected wallet. Solana: leave blank for no treasury allocation.',
+            'staking_wallet': 'Enter a valid wallet address for this chain (0x… on EVM, base58 on Solana). EVM: leave blank to use your connected wallet. Solana: leave blank for no reserve allocation.',
+            'treasury_percent': 'Share of the initial supply minted straight to the treasury wallet (0-20%).',
+            'staking_percent': 'Share of the initial supply minted straight to the staking / rewards reserve wallet (0-20%).',
+            'transfer_fee_max': 'Optional cap on the fee for one transfer, in whole tokens. Blank = no cap.',
+            'metadata_uri': 'Optional https:// link to your token JSON (image, description). Stored on-chain in the Token-2022 metadata.',
+            'revoke_mint_authority': 'Fixed supply: nobody can ever mint more tokens after launch. Cannot be undone.',
+            'freeze_authority': 'Keep the power to freeze any holder account. Many DEXs and buyers avoid tokens with a freeze authority.',
+            'interest_rate': 'Token-2022 interest-bearing display rate. Wallets show balances growing at this rate; no new tokens are minted.',
+            'permanent_delegate': 'Your wallet can move or burn tokens from any holder account at any time.',
+            'pausable': 'Your wallet can pause and resume all transfers, mints and burns.',
             'development_wallet': 'Enter a valid Ethereum address (0x followed by 40 hexadecimal characters).',
             'founder_wallet': 'Enter a valid Ethereum address (0x followed by 40 hexadecimal characters).',
             'tax_wallet': 'Enter a valid Ethereum address (0x followed by 40 hexadecimal characters).',
             'reserve_wallet': 'Enter a valid Ethereum address (0x followed by 40 hexadecimal characters).',
             'dividend_wallet': 'Enter a valid Ethereum address (0x followed by 40 hexadecimal characters).',
-            'confidential_transfers': 'Enable or disable confidential transfers.',
-            'non_transferable': 'Enable or disable non-transferable tokens.'
+            'non_transferable': 'Soulbound: holders can never transfer the token to another wallet.'
         };
         return tooltips[fieldId] || '';
     }
@@ -421,7 +429,7 @@ class CoinCrafterFrontend {
 
         if (metaMaskBtn && phantomBtn) {
             metaMaskBtn.disabled = chainType !== 'EVM' || !window.ethereum;
-            // Solana mainnet stays "coming soon"; Solana Devnet is live.
+            // A Solana network that is not enabled server-side shows as "coming soon".
             const comingSoon = !!window.CoinCrafterData.chains[this.selectedChain]?.coming_soon;
             phantomBtn.disabled = comingSoon || chainType !== 'SOLANA' || !window.solana?.isPhantom;
         }
@@ -785,7 +793,7 @@ class CoinCrafterFrontend {
                 this.signer = await provider.getSigner();
                 this.walletAddress = await this.signer.getAddress();
             } else if (walletType === 'phantom' && window.CoinCrafterData.chains[this.selectedChain]?.coming_soon) {
-                throw new Error('Solana deployments are coming soon.');
+                throw new Error('Deployments on this Solana network are not available yet.');
             } else if (walletType === 'phantom' && chainType === 'SOLANA') {
                 if (!window.solana?.isPhantom) throw new Error('Phantom wallet not found');
                 const response = await window.solana.connect();

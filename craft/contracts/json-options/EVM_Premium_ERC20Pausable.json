@@ -155,6 +155,14 @@
       "error_message": "Enter a valid Ethereum address (0x followed by 40 hexadecimal characters).",
       "group": "Tax Settings",
       "column": "right"
+    },
+    {
+      "id": "owner_mint_note",
+      "label": "Owner powers: mint & burn",
+      "type": "note",
+      "description": "Disclosure: this contract has an owner-only mint() function, so the deploying (owner) wallet can create more tokens at any time and grow the total supply. The owner can also burn tokens from any holder's wallet with burn(). Both functions are public on the block explorer, and buyers will see them.",
+      "group": "Basic Settings",
+      "column": "right"
     }
   ]
 }

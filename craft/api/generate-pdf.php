@@ -11,6 +11,7 @@
  */
 
 require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/../includes/owner-powers.php';
 
 // mPDF comes from Composer (craft/composer.json -> craft/vendor/).
 $composerAutoload = CRAFT_ROOT . 'vendor/autoload.php';
@@ -178,6 +179,7 @@ function generatePDFContent($deployment) {
 <body>
     ' . generateHeader($deployment) . '
     ' . generateDeploymentSummary($deployment) . '
+    ' . generateOwnerPowersSection($deployment) . '
     ' . generateContractSpecificGuidance($deployment) . '
     ' . generateChainSpecificGuidance($deployment, $chainType) . '
     ' . generateNextStepsSection($deployment, $chainType) . '
@@ -405,27 +407,45 @@ function generateDeploymentSummary($deployment) {
 }
 
 /**
+ * Owner powers buyers should know about (includes/owner-powers.php). Shown only
+ * when the deployed token actually grants them.
+ */
+function generateOwnerPowersSection($deployment) {
+    $chainType = strtoupper((string) $deployment['chain_type']) === 'SOLANA' ? 'SOLANA' : 'EVM';
+    $lines = cc_owner_power_lines($chainType, (string) $deployment['template_id'], (array) ($deployment['form_options'] ?? []));
+    if (!$lines) {
+        return '';
+    }
+    return '
+    <div class="section">
+        <h2>Owner Powers (Disclosure)</h2>
+        <div class="warning-box">
+            <ul>' . implode('', array_map(fn($l) => '<li>' . htmlspecialchars($l) . '</li>', $lines)) . '</ul>
+            Share this with your community: these powers are visible to anyone on the block explorer.
+        </div>
+    </div>';
+}
+
+/** Percent string from stored form options ("2.5"), or null when unset. */
+function pdfPercent($deployment, string $field): ?string {
+    $v = $deployment['form_options'][$field] ?? null;
+    return is_scalar($v) && is_numeric($v) ? rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.') : null;
+}
+
+/**
  * Generate contract-specific guidance
  */
 function generateContractSpecificGuidance($deployment) {
-    $templateId = $deployment['template_id'];
-    $guidance = '';
-
-    if (str_contains($templateId, 'Basic_ERC20')) {
-        $guidance = getBasicERC20Guidance($deployment);
-    } elseif (str_contains($templateId, 'Reflection')) {
-        $guidance = getReflectionTokenGuidance($deployment);
-    } elseif (str_contains($templateId, 'SafeMoon')) {
-        $guidance = getSafeMoonGuidance($deployment);
-    } elseif (str_contains($templateId, 'Governance')) {
-        $guidance = getGovernanceGuidance($deployment);
-    } elseif (str_contains($templateId, 'SPL_Token')) {
-        $guidance = getSPLTokenGuidance($deployment);
-    } elseif (str_contains($templateId, 'Token_2022')) {
-        $guidance = getToken2022Guidance($deployment);
-    } else {
-        $guidance = getGenericTokenGuidance($deployment);
-    }
+    $templateId = (string) $deployment['template_id'];
+    $guidance = match (true) {
+        $templateId === 'BASIC_ERC20' => getBasicERC20Guidance($deployment),
+        in_array($templateId, ['BASIC_REFLECTION_BASIC', 'ADVANCED_REFLECTION'], true) => getReflectionTokenGuidance($deployment),
+        $templateId === 'SAFEMOON_ENHANCED' => getSafeMoonGuidance($deployment),
+        in_array($templateId, ['GOVERNANCE_YIELD', 'OPENZEPPELIN_GOVERNOR'], true) => getGovernanceGuidance($deployment),
+        str_ends_with($templateId, '_SPL_TOKEN') => getSPLTokenGuidance($deployment),
+        str_ends_with($templateId, '_TOKEN_2022') => getToken2022Guidance($deployment),
+        default => getGenericTokenGuidance($deployment),
+    };
 
     return '
     <div class="section">
@@ -445,15 +465,10 @@ function getBasicERC20Guidance($deployment) {
         <h3>Key Features of Your Token:</h3>
         <ul>
             <li>Standard ERC20 functionality (transfer, approve, allowance)</li>
-            <li>Fixed total supply of ' . number_format($deployment['form_options']['total_supply']) . ' tokens</li>
-            <li>No built-in fees or special mechanisms</li>
-            <li>Compatible with all ERC20 wallets and exchanges</li>
+            <li>Initial supply of ' . number_format($deployment['form_options']['total_supply']) . ' tokens (the owner can mint more: see Owner Powers)</li>
+            <li>Transfer taxes: ' . htmlspecialchars((pdfPercent($deployment, 'reflection_tax') ?? '0') . '% reflection, ' . (pdfPercent($deployment, 'marketing_tax') ?? '0') . '% marketing') . '</li>
+            <li>Compatible with standard ERC20 wallets</li>
         </ul>
-    </div>
-
-    <div class="warning-box">
-        <strong>Important:</strong> Basic ERC20 tokens have no built-in scarcity mechanisms.
-        Consider implementing tokenomics through external smart contracts or manual token burns.
     </div>';
 }
 
@@ -461,7 +476,7 @@ function getBasicERC20Guidance($deployment) {
  * Reflection token guidance
  */
 function getReflectionTokenGuidance($deployment) {
-    $reflectionFee = $deployment['form_options']['reflection_fee'] ?? 200; // Default 2%
+    $reflectionFee = pdfPercent($deployment, 'reflection_tax') ?? '0';
 
     return '
     <p>You have deployed a <strong>Reflection Token</strong> with automatic rewards for holders.</p>
@@ -469,7 +484,7 @@ function getReflectionTokenGuidance($deployment) {
     <div class="info-box">
         <h3>How Reflection Works:</h3>
         <ul>
-            <li>Every transaction charges a ' . ($reflectionFee / 100) . '% reflection fee</li>
+            <li>Every transaction charges a ' . htmlspecialchars($reflectionFee) . '% reflection fee</li>
             <li>This fee is automatically distributed to all token holders</li>
             <li>Holders earn passive income just by holding your token</li>
             <li>No claiming required - tokens appear automatically in wallets</li>
@@ -825,18 +840,18 @@ function getGenericTokenGuidance($deployment) {
  * SafeMoon guidance
  */
 function getSafeMoonGuidance($deployment) {
-    $buyTax = $deployment['form_options']['buy_tax'] ?? 500; // Default 5%
-    $sellTax = $deployment['form_options']['sell_tax'] ?? 500;
+    $taxes = '';
+    foreach (['reflection_tax' => 'Reflection', 'liquidity_tax' => 'Liquidity', 'burn_tax' => 'Burn', 'marketing_tax' => 'Marketing'] as $field => $label) {
+        $taxes .= '<li>' . $label . ' Tax: ' . htmlspecialchars(pdfPercent($deployment, $field) ?? '0') . '%</li>';
+    }
 
     return '
-    <p>You have deployed a <strong>SafeMoon-style Token</strong> with buy/sell taxes and reflection rewards.</p>
+    <p>You have deployed a <strong>SafeMoon-style Token</strong> with transfer taxes and reflection rewards.</p>
 
     <div class="info-box">
-        <h3>Your Tax Configuration:</h3>
+        <h3>Your Tax Configuration (every transfer):</h3>
         <ul>
-            <li>Buy Tax: ' . ($buyTax / 100) . '%</li>
-            <li>Sell Tax: ' . ($sellTax / 100) . '%</li>
-            <li>Taxes are automatically collected and distributed</li>
+            ' . $taxes . '
         </ul>
     </div>';
 }

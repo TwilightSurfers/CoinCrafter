@@ -118,7 +118,8 @@ function cc_json_rpc(string $url, string $method, array $params) {
     if ($body === false || $status !== 200) {
         throw new RuntimeException("RPC $method failed (HTTP $status)");
     }
-    $json = json_decode($body, true);
+    // Solana u64 amounts (e.g. maximumFee) can exceed PHP_INT_MAX: keep them exact as strings.
+    $json = json_decode($body, true, 512, JSON_BIGINT_AS_STRING);
     if (!is_array($json) || isset($json['error'])) {
         throw new RuntimeException("RPC $method returned an error");
     }

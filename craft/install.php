@@ -23,7 +23,7 @@ if (session_status() === PHP_SESSION_NONE) {
 
 /**
  * Canonical seed: the same files, in the same order, as docker-compose.yml's
- * initdb steps 02-06 (step 01, schema-safe.sql, runs just before this). Every
+ * initdb steps 02-07 (step 01, schema-safe.sql, runs just before this). Every
  * file is idempotent, so re-running the installer step is safe.
  */
 const CC_INSTALL_SQL_FILES = [
@@ -32,6 +32,7 @@ const CC_INSTALL_SQL_FILES = [
     'database/seed-data.sql',
     'database/migrations/2026-12-12-phase1-rpcs-amoy-fees.sql',
     'database/migrations/2026-12-12-phase2-premium-testnets-and-cleanup.sql',
+    'database/migrations/2026-12-12-phase4-mainnet-premium-and-solana.sql',
 ];
 
 /**

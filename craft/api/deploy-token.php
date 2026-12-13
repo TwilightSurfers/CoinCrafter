@@ -115,18 +115,19 @@ function createDeployment(PDO $pdo, array $data): array {
     $chain = getChain($pdo, $chainId);
     if ($chain['chain_type'] === 'SOLANA') {
         if (!cc_sol_chain_enabled($chainId)) {
-            throw new Exception('Solana mainnet deployments are coming soon. Please try Solana Devnet.');
+            throw new Exception('Deployments on this Solana network are not available.');
         }
         if (!cc_sol_template_enabled($templateId)) {
-            throw new Exception('This Solana template is coming soon.');
+            throw new Exception('This Solana template is not available.');
         }
     }
 
     validateReferences($pdo, $chainId, $tierId, $templateId);
     validateTokenParameters($tokenName, $tokenSymbol, $totalSupply);
     validateWalletAddress($userWallet, $chain['chain_type']);
+    $solConfig = null;
     if ($chain['chain_type'] === 'SOLANA') {
-        validateSolanaParameters($data, $templateId, $totalSupply);
+        $solConfig = validateSolanaParameters($data, $templateId, $totalSupply);
     } else {
         // Same 25% total the contract constructor enforces; reject before any fee is quoted.
         cc_check_total_tax($templateId, $data);
@@ -134,7 +135,7 @@ function createDeployment(PDO $pdo, array $data): array {
     checkRateLimit($pdo, $userWallet);
 
     $quote = quotePlatformFee($pdo, $chain, $tierId);
-    $formOptions = buildFormOptions($data, $chain['chain_type']);
+    $formOptions = buildFormOptions($data, $chain['chain_type'], $solConfig);
 
     $stmt = $pdo->prepare("
         INSERT INTO deployments (
@@ -479,13 +480,15 @@ function assertSolanaMintSucceeded(PDO $pdo, array $chain, array $deployment, ar
         throw new Exception('Transaction signature and mint address are required for a successful deployment');
     }
     $options = json_decode((string) $deployment['form_options'], true) ?: [];
-    $decimals = (int) ($options['decimals'] ?? -1);
-    $expect = [
+    // Rebuild the config from the stored fields with the same validator that accepted them.
+    try {
+        $config = cc_sol_token_config((string) $deployment['template_id'], $options,
+            (string) ($options['total_supply'] ?? ''), (int) ($options['decimals'] ?? -1));
+    } catch (InvalidArgumentException $e) {
+        throw new Exception('Stored token options are invalid: ' . $e->getMessage());
+    }
+    $expect = $config + [
         'user_wallet' => $deployment['user_wallet'],
-        'template_id' => $deployment['template_id'],
-        'decimals' => $decimals,
-        'supply_base' => cc_sol_base_units((string) ($options['total_supply'] ?? '0'), max(0, $decimals)),
-        'transfer_fee_bps' => isset($options['transfer_fee']) ? (int) round(((float) $options['transfer_fee']) * 100) : null,
         'name' => $deployment['token_name'],
         'symbol' => $deployment['token_symbol'],
     ];
@@ -627,24 +630,31 @@ function solanaDecimals(array $data): int {
     return (int) $raw;
 }
 
-function validateSolanaParameters(array $data, string $templateId, string $totalSupply): void {
-    $decimals = solanaDecimals($data);
-    if (!cc_sol_supply_fits_u64($totalSupply, $decimals)) {
-        throw new Exception('Initial supply × 10^decimals is larger than Solana allows (18,446,744,073,709,551,615). Lower the supply or the decimals.');
-    }
-    if ($templateId === 'BASIC_TOKEN_2022') {
-        $fee = (string) ($data['transfer_fee'] ?? '');
-        if (!preg_match('/^(10|[0-9])(\.5|\.0)?$/', $fee) || (float) $fee < 0.5 || (float) $fee > 10) {
-            throw new Exception('Transfer fee must be between 0.5% and 10%');
-        }
+/**
+ * Validated Solana token options (craft/includes/solana.php, solana-templates.json):
+ * every option the template offers is checked here, before any fee is quoted.
+ */
+function validateSolanaParameters(array $data, string $templateId, string $totalSupply): array {
+    try {
+        return cc_sol_token_config($templateId, $data, $totalSupply, solanaDecimals($data));
+    } catch (InvalidArgumentException $e) {
+        throw new Exception($e->getMessage());
     }
 }
 
-function buildFormOptions(array $data, string $chainType): array {
+function buildFormOptions(array $data, string $chainType, ?array $solConfig = null): array {
     $options = [
         'total_supply' => $data['total_supply'],
         'decimals' => $chainType === 'SOLANA' ? solanaDecimals($data) : intval($data['decimals'] ?? 18),
     ];
+    if ($solConfig !== null) {
+        // Only the validated, canonical Solana fields (base58 and URIs stay byte-exact).
+        $options += $solConfig['fields'];
+        if (isset($data['donation_percent']) && is_scalar($data['donation_percent']) && $data['donation_percent'] !== '') {
+            $options['donation_percent'] = InputSanitizer::sanitizeString((string) $data['donation_percent']);
+        }
+        return $options;
+    }
     $contractFields = [
         'reflection_tax', 'marketing_tax', 'liquidity_tax', 'burn_tax', 'dividend_tax',
         'buyback_tax', 'governance_tax', 'yield_tax', 'transfer_fee',

@@ -68,36 +68,71 @@
       "column": "right"
     },
     {
-      "id": "transfer_fee",
-      "label": "Transfer Fee (%)",
-      "label_for": "transfer_fee",
+      "id": "decimals",
+      "label": "Decimals",
+      "label_for": "decimals",
       "type": "select",
       "required": true,
+      "default": "6",
       "options": [
-        { "value": "0.5", "label": "0.5%" },
-        { "value": "1", "label": "1%" },
-        { "value": "1.5", "label": "1.5%" },
-        { "value": "2", "label": "2%" },
-        { "value": "2.5", "label": "2.5%" },
-        { "value": "3", "label": "3%" },
-        { "value": "3.5", "label": "3.5%" },
-        { "value": "4", "label": "4%" },
-        { "value": "4.5", "label": "4.5%" },
-        { "value": "5", "label": "5%" },
-        { "value": "5.5", "label": "5.5%" },
-        { "value": "6", "label": "6%" },
-        { "value": "6.5", "label": "6.5%" },
-        { "value": "7", "label": "7%" },
-        { "value": "7.5", "label": "7.5%" },
-        { "value": "8", "label": "8%" },
-        { "value": "8.5", "label": "8.5%" },
-        { "value": "9", "label": "9%" },
-        { "value": "9.5", "label": "9.5%" },
-        { "value": "10", "label": "10%" }
+        { "value": "0", "label": "0" },
+        { "value": "1", "label": "1" },
+        { "value": "2", "label": "2" },
+        { "value": "3", "label": "3" },
+        { "value": "4", "label": "4" },
+        { "value": "5", "label": "5" },
+        { "value": "6", "label": "6 (default)" },
+        { "value": "7", "label": "7" },
+        { "value": "8", "label": "8" },
+        { "value": "9", "label": "9" }
       ],
-      "tooltip": "Percentage for transfer fee",
-      "error_message": "Select a transfer fee percentage.",
-      "group": "Tax Settings",
+      "tooltip": "Places after the decimal point (0-9, default 6). Initial supply × 10^decimals must fit in a u64: 18,446,744,073,709,551,615.",
+      "error_message": "Initial supply × 10^decimals must be at most 18,446,744,073,709,551,615. Lower the supply or the decimals.",
+      "group": "Basic Settings",
+      "column": "left"
+    },
+    {
+      "id": "spl_metadata_note",
+      "label": "Name & symbol storage",
+      "type": "note",
+      "description": "Classic SPL stores name & symbol off-chain. Until Metaplex metadata is added, Phantom shows this token by its mint address. Pick Basic Token-2022 to store name & symbol natively on-chain.",
+      "group": "Basic Settings",
+      "column": "right"
+    },
+    {
+      "id": "spl_fee_note",
+      "label": "Transfer fees",
+      "type": "note",
+      "description": "Classic SPL tokens cannot charge a transfer fee. Pick Advanced Token-2022 for an on-chain transfer fee.",
+      "group": "Basic Settings",
+      "column": "left"
+    },
+    {
+      "id": "revoke_mint_authority",
+      "label": "Fixed supply: revoke mint authority",
+      "label_for": "revoke_mint_authority",
+      "type": "checkbox",
+      "required": false,
+      "description": "After the initial supply is minted, the mint authority is set to none in the same transaction. Nobody, including you, can ever mint more. Cannot be undone.",
+      "group": "Authorities",
+      "column": "left"
+    },
+    {
+      "id": "freeze_authority",
+      "label": "Keep freeze authority",
+      "label_for": "freeze_authority",
+      "type": "checkbox",
+      "required": false,
+      "description": "Your wallet keeps the power to freeze any holder's token account. Leave unticked for no freeze authority (most DEXs and buyers prefer that).",
+      "group": "Authorities",
+      "column": "right"
+    },
+    {
+      "id": "owner_mint_note",
+      "label": "Owner powers: mint",
+      "type": "note",
+      "description": "Disclosure: unless you tick \"Fixed supply\", your wallet keeps the mint authority and can mint more tokens at any time. This is public on-chain.",
+      "group": "Authorities",
       "column": "left"
     }
   ]

@@ -15,7 +15,7 @@ INSERT INTO chains (id, name, friendly_text, rpc_url, explorer_url, chain_id_hex
 ('POLY',      'Polygon',            'A scalable Ethereum sidechain',              'https://polygon-bor-rpc.publicnode.com',  'https://polygonscan.com',     '0x89',    'POL',  'ACTIVE', 'EVM',    0),
 ('AVAX',      'Avalanche',          'A fast, eco-friendly blockchain',            'https://api.avax.network/ext/bc/C/rpc',   'https://snowtrace.io',        '0xa86a',  'AVAX', 'ACTIVE', 'EVM',    0),
 ('BASE',      'Base',               'A secure, low-cost Ethereum L2',             'https://mainnet.base.org',                'https://basescan.org',        '0x2105',  'ETH',  'ACTIVE', 'EVM',    0),
-('SOL',       'Solana',             'A high-throughput, low-cost blockchain',     'https://api.mainnet-beta.solana.com',     'https://solscan.io',          '0x0',     'SOL',  'ACTIVE', 'SOLANA', 0),
+('SOL',       'Solana',             'A high-throughput, low-cost blockchain',     'https://api.mainnet-beta.solana.com',     'https://explorer.solana.com', '0x0',     'SOL',  'ACTIVE', 'SOLANA', 0),
 -- Testnets
 ('SEPOLIA',   'Sepolia',            'Ethereum Testnet',                           'https://ethereum-sepolia-rpc.publicnode.com', 'https://sepolia.etherscan.io', '0xaa36a7', 'ETH', 'ACTIVE', 'EVM', 1),
 ('BNBTEST',   'BNB Testnet',        'BNB Smart Chain: BNB Testnet',               'https://bsc-testnet-rpc.publicnode.com',  'https://testnet.bscscan.com', '0x61',    'BNB',  'ACTIVE', 'EVM',    1),
@@ -55,19 +55,19 @@ ON DUPLICATE KEY UPDATE
 INSERT INTO contract_templates (id, name, description, audit_firm, audit_date, audit_report_url) VALUES
 ('BASIC_ERC20',            'Basic ERC20',            'ERC-20 with a marketing tax. Owner can mint and burn.', NULL, NULL, NULL),
 ('BASIC_REFLECTION_BASIC', 'Basic Reflection',       'Reflection token with liquidity, burn, and marketing taxes.', NULL, NULL, NULL),
-('BASIC_SPL_TOKEN',        'SPL Token (Basic)',       'Solana SPL token with transfer, mint, and burn.', NULL, NULL, NULL),
-('BASIC_TOKEN_2022',       'Token-2022 (Basic)',      'Solana Token-2022 with transfer fee and metadata extensions.', NULL, NULL, NULL),
+('BASIC_SPL_TOKEN',        'SPL Token (Basic)',       'Classic SPL token. Your wallet keeps the mint authority. Name and symbol are not stored on-chain.', NULL, NULL, NULL),
+('BASIC_TOKEN_2022',       'Token-2022 (Basic)',      'Token-2022 with on-chain name and symbol (MetadataPointer + TokenMetadata) and a transfer fee.', NULL, NULL, NULL),
 ('ADVANCED_REFLECTION',    'Advanced Reflection',     'Advanced reflection token with liquidity, burn, and marketing taxes.', NULL, NULL, NULL),
-('ADVANCED_SPL_TOKEN',     'SPL Token (Advanced)',   'Advanced Solana SPL token with transfer fee.', NULL, NULL, NULL),
-('ADVANCED_TOKEN_2022',    'Token-2022 (Advanced)',  'Token-2022 with transfer fee, confidential transfers, non-transferable.', NULL, NULL, NULL),
+('ADVANCED_SPL_TOKEN',     'SPL Token (Advanced)',   'Classic SPL token with optional fixed supply (mint authority revoked at launch) and optional freeze authority.', NULL, NULL, NULL),
+('ADVANCED_TOKEN_2022',    'Token-2022 (Advanced)',  'Token-2022 with on-chain metadata and URI, optional transfer fee with a cap, soulbound (non-transferable) option, fixed supply and freeze authority options.', NULL, NULL, NULL),
 ('ERC_4626',               'Vault-Style Yield Token', 'Yield token: a yield tax fills an in-token pool that holders claim, plus a treasury wallet. Vault-style helpers only, not a full ERC-4626 vault (no underlying-asset deposits or withdrawals).', NULL, NULL, NULL),
 ('EVERGROW_DIVIDENDS',     'EverGrow Dividends',     'Dividend token: a dividend tax pools tokens in the contract and holders claim their share, paid in the token itself. Plus buyback and marketing taxes.', NULL, NULL, NULL),
 ('GOVERNANCE_YIELD',       'Governance + Yield',     'Governance and yield token with treasury and staking wallets.', NULL, NULL, NULL),
 ('OPENZEPPELIN_GOVERNOR',  'On-Chain Governor Token', 'Governor-style on-chain governance: vote delegation, proposals with a 4% quorum, plus governance and yield taxes. Custom code, not the OpenZeppelin Governor library.', NULL, NULL, NULL),
 ('SAFEMOON_ENHANCED',      'SafeMoon Enhanced',      'Enhanced SafeMoon reflection with auto-liquidity and marketing tax.', NULL, NULL, NULL),
 ('ERC20PAUSABLE',          'ERC20Pausable',          'ERC-20 with owner pause/unpause of transfers, reflection, and marketing tax.', NULL, NULL, NULL),
-('PREMIUM_SPL_TOKEN',      'SPL Token (Premium)',    'Premium Solana SPL token with governance and yield features.', NULL, NULL, NULL),
-('PREMIUM_TOKEN_2022',     'Token-2022 (Premium)',   'Premium Token-2022 with governance, yield, and transfer fee.', NULL, NULL, NULL)
+('PREMIUM_SPL_TOKEN',      'SPL Token (Premium)',    'Advanced SPL token plus treasury and staking-reserve allocations minted at launch.', NULL, NULL, NULL),
+('PREMIUM_TOKEN_2022',     'Token-2022 (Premium)',   'Advanced Token-2022 plus interest-bearing display rate, permanent delegate and pausable options, and a treasury allocation that also withdraws transfer fees.', NULL, NULL, NULL)
 AS new_ct
 ON DUPLICATE KEY UPDATE
     name              = new_ct.name,
@@ -396,92 +396,61 @@ VALUES
 AS new
 ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
 
--- ── Solana × Basic ────────────────────────────────────────────────────────────
-
+-- --- Solana templates: all 6 ACTIVE on Solana Devnet (free) and mainnet ----------
+-- Every option each template offers is wired on-chain (craft/contracts/solana-templates.json)
+-- and checked by api/deploy-token.php. gas_estimate = lamports for the rent-exempt mint
+-- and token accounts of the largest option set + 2 signatures, measured with live
+-- getMinimumBalanceForRentExemption via simulateTransaction on Devnet and mainnet
+-- (2026-12-12; Devnet and mainnet match). Mainnet fees are the tier price in SOL.
 INSERT INTO available_contracts
-    (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path, deployment_cost_estimate, gas_estimate, status, training_guide_text)
-VALUES
-('SOL', 'BASIC', 'BASIC_SPL_TOKEN', 'SplToken', '{}', '', '', '~0.0035 SOL', 3510880, 'ACTIVE',
- '{"steps":["Deploy your SPL token","Add to Raydium liquidity pool","Market your token"]}')
-AS new
-ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
+  (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path,
+   deployment_cost_estimate, gas_estimate, status, training_guide_text)
+SELECT * FROM (
+  SELECT n.chain_id, s.tier_id, s.template_id, s.contract_code, '{}' AS form_options, '' AS bytecode_path, '' AS abi_path,
+         IF(n.is_testnet = 1, 'Free (devnet SOL)', s.cost_label) AS deployment_cost_estimate,
+         s.gas_estimate, 'ACTIVE' AS status,
+         IF(n.is_testnet = 1,
+            JSON_OBJECT('steps', JSON_ARRAY('Get free Devnet SOL at faucet.solana.com', CONCAT('Create your ', s.label, ' on Solana Devnet'), 'View it on Solana Explorer (devnet)')),
+            JSON_OBJECT('steps', JSON_ARRAY(CONCAT('Create your ', s.label, ' on Solana'), 'View it on Solana Explorer', 'Add liquidity on Raydium or Orca'))) AS training_guide_text
+  FROM (SELECT 'BASIC' AS tier_id, 'BASIC_SPL_TOKEN' AS template_id, 'SplToken' AS contract_code, 'SPL token' AS label, 2059700 AS gas_estimate, '~0.0021 SOL' AS cost_label
+      UNION ALL SELECT 'BASIC',    'BASIC_TOKEN_2022',    'Token2022',         'Token-2022',        3197850, '~0.0032 SOL'
+      UNION ALL SELECT 'ADVANCED', 'ADVANCED_SPL_TOKEN',  'SplToken',          'SPL token',         2059700, '~0.0021 SOL'
+      UNION ALL SELECT 'ADVANCED', 'ADVANCED_TOKEN_2022', 'Token2022Advanced', 'Token-2022',        3530025, '~0.0035 SOL'
+      UNION ALL SELECT 'PREMIUM',  'PREMIUM_SPL_TOKEN',   'SplTokenPremium',   'SPL token',         3568650, '~0.0036 SOL'
+      UNION ALL SELECT 'PREMIUM',  'PREMIUM_TOKEN_2022',  'Token2022Premium',  'Token-2022',        4701650, '~0.0047 SOL') AS s
+  CROSS JOIN (SELECT id AS chain_id, is_testnet FROM chains WHERE id IN ('SOL', 'SOLDEV') AND chain_type = 'SOLANA') AS n
+) AS src
+ON DUPLICATE KEY UPDATE
+  contract_code = src.contract_code, deployment_cost_estimate = src.deployment_cost_estimate,
+  gas_estimate = src.gas_estimate, training_guide_text = src.training_guide_text, status = 'ACTIVE';
 
+-- --- Premium EVM templates: ACTIVE on every EVM mainnet -----------------------
+-- Same 6 honest-labeled templates and measured gas as the testnets (Phase 2);
+-- the fee is the PREMIUM tier price (tiers.platform_fee_usd), quoted live in the
+-- chain's native coin by api/deploy-token.php. Gas cost is quoted live too.
 INSERT INTO available_contracts
-    (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path, deployment_cost_estimate, gas_estimate, status, training_guide_text)
-VALUES
-('SOL', 'BASIC', 'BASIC_TOKEN_2022', 'Token2022', '{}', '', '', '~0.0062 SOL', 6232240, 'ACTIVE',
- '{"steps":["Deploy your Token-2022","Configure transfer fee","Market your token"]}')
-AS new
-ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
-
-INSERT INTO available_contracts
-    (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path, deployment_cost_estimate, gas_estimate, status, training_guide_text)
-VALUES
-('SOLDEV', 'BASIC', 'BASIC_SPL_TOKEN', 'SplToken', '{}', '', '', 'Free (devnet SOL)', 3510880, 'ACTIVE',
- '{"steps":["Get free Devnet SOL at faucet.solana.com","Create your SPL token on Solana Devnet","View it on Solana Explorer (devnet)"]}')
-AS new
-ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
-
-INSERT INTO available_contracts
-    (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path, deployment_cost_estimate, gas_estimate, status, training_guide_text)
-VALUES
-('SOLDEV', 'BASIC', 'BASIC_TOKEN_2022', 'Token2022', '{}', '', '', 'Free (devnet SOL)', 6232240, 'ACTIVE',
- '{"steps":["Get free Devnet SOL at faucet.solana.com","Create your Token-2022 on Solana Devnet","View it on Solana Explorer (devnet)"]}')
-AS new
-ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
-
--- ── Solana × Advanced ─────────────────────────────────────────────────────────
-
-INSERT INTO available_contracts
-    (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path, deployment_cost_estimate, gas_estimate, status, training_guide_text)
-VALUES
-('SOL', 'ADVANCED', 'ADVANCED_SPL_TOKEN', 'SplToken', '{}', '', '', '~$0.01', 10000, 'COMING_SOON',
- '{"steps":["Deploy advanced SPL token","Set transfer fee","Market your token"]}')
-AS new
-ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
-
-INSERT INTO available_contracts
-    (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path, deployment_cost_estimate, gas_estimate, status, training_guide_text)
-VALUES
-('SOL', 'ADVANCED', 'ADVANCED_TOKEN_2022', 'Token2022Advanced', '{}', '', '', '~$0.01', 10000, 'COMING_SOON',
- '{"steps":["Deploy Token-2022 with extensions","Configure confidential transfers","Market your token"]}')
-AS new
-ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
-
--- ── Solana × Premium ──────────────────────────────────────────────────────────
-
-INSERT INTO available_contracts
-    (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path, deployment_cost_estimate, gas_estimate, status, training_guide_text)
-VALUES
-('SOL', 'PREMIUM', 'PREMIUM_SPL_TOKEN', 'SplTokenPremium', '{}', '', '', '~$0.02', 15000, 'COMING_SOON',
- '{"steps":["Deploy premium SPL token","Set up governance","Configure yield","Market your token"]}')
-AS new
-ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
-
-INSERT INTO available_contracts
-    (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path, deployment_cost_estimate, gas_estimate, status, training_guide_text)
-VALUES
-('SOL', 'PREMIUM', 'PREMIUM_TOKEN_2022', 'Token2022Premium', '{}', '', '', '~$0.02', 15000, 'COMING_SOON',
- '{"steps":["Deploy premium Token-2022","Configure governance and yield","Set transfer fee","Market your token"]}')
-AS new
-ON DUPLICATE KEY UPDATE gas_estimate = new.gas_estimate, status = new.status;
-
--- ── Premium EVM contracts: mainnet COMING_SOON (testnets are ACTIVE, below) ──
-INSERT IGNORE INTO available_contracts
-    (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path, deployment_cost_estimate, gas_estimate, status, training_guide_text)
-VALUES
-('ETH', 'PREMIUM', 'ERC_4626', 'ERC4626', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_ERC_4626_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_ERC_4626_Abi.json', '~$15–40', 1800000, 'COMING_SOON', '{"steps":[]}'),
-('ETH', 'PREMIUM', 'EVERGROW_DIVIDENDS', 'EverGrowDividends', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_EverGrow_Dividends_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_EverGrow_Dividends_Abi.json', '~$15–40', 2300000, 'COMING_SOON', '{"steps":[]}'),
-('ETH', 'PREMIUM', 'GOVERNANCE_YIELD', 'GovernanceYield', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_Governance_Yield_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_Governance_Yield_Abi.json', '~$20–50', 2500000, 'COMING_SOON', '{"steps":[]}'),
-('ETH', 'PREMIUM', 'OPENZEPPELIN_GOVERNOR', 'OZGovernor', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_OpenZeppelin_Governor_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_OpenZeppelin_Governor_Abi.json', '~$20–50', 3000000, 'COMING_SOON', '{"steps":[]}'),
-('ETH', 'PREMIUM', 'SAFEMOON_ENHANCED', 'SafeMoonEnhanced', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_SafeMoon_Enhanced_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_SafeMoon_Enhanced_Abi.json', '~$10–30', 2300000, 'COMING_SOON', '{"steps":[]}'),
-('ETH', 'PREMIUM', 'ERC20PAUSABLE', 'ERC20Pausable', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_ERC20Pausable_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_ERC20Pausable_Abi.json', '~$8–20', 2100000, 'COMING_SOON', '{"steps":[]}'),
-('BNB', 'PREMIUM', 'ERC_4626', 'ERC4626', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_ERC_4626_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_ERC_4626_Abi.json', '~$1–5', 1800000, 'COMING_SOON', '{"steps":[]}'),
-('BNB', 'PREMIUM', 'EVERGROW_DIVIDENDS', 'EverGrowDividends', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_EverGrow_Dividends_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_EverGrow_Dividends_Abi.json', '~$1–5', 2300000, 'COMING_SOON', '{"steps":[]}'),
-('BNB', 'PREMIUM', 'GOVERNANCE_YIELD', 'GovernanceYield', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_Governance_Yield_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_Governance_Yield_Abi.json', '~$1–5', 2500000, 'COMING_SOON', '{"steps":[]}'),
-('BNB', 'PREMIUM', 'OPENZEPPELIN_GOVERNOR', 'OZGovernor', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_OpenZeppelin_Governor_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_OpenZeppelin_Governor_Abi.json', '~$1–5', 3000000, 'COMING_SOON', '{"steps":[]}'),
-('BNB', 'PREMIUM', 'SAFEMOON_ENHANCED', 'SafeMoonEnhanced', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_SafeMoon_Enhanced_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_SafeMoon_Enhanced_Abi.json', '~$1–5', 2300000, 'COMING_SOON', '{"steps":[]}'),
-('BNB', 'PREMIUM', 'ERC20PAUSABLE', 'ERC20Pausable', '{}', 'craft/contracts/evm/bytecode/EVM_Premium_ERC20Pausable_Bytecode.bin', 'craft/contracts/evm/abi/EVM_Premium_ERC20Pausable_Abi.json', '~$0.50–2', 2100000, 'COMING_SOON', '{"steps":[]}');
+  (chain_id, tier_id, template_id, contract_code, form_options, bytecode_path, abi_path,
+   deployment_cost_estimate, gas_estimate, status, training_guide_text)
+SELECT * FROM (
+  SELECT m.chain_id, 'PREMIUM' AS tier_id, p.template_id, p.contract_code, '{}' AS form_options,
+         CONCAT('craft/contracts/evm/bytecode/', p.prefix, '_Bytecode.bin') AS bytecode_path,
+         CONCAT('craft/contracts/evm/abi/', p.prefix, '_Abi.json') AS abi_path,
+         'Live quote' AS deployment_cost_estimate, p.gas_estimate, 'ACTIVE' AS status,
+         JSON_OBJECT('steps', JSON_ARRAY(CONCAT('Deploy your token on ', c.name), 'Verify it on the block explorer', 'Add liquidity and lock it')) AS training_guide_text
+  FROM (SELECT 'ERC_4626' AS template_id, 'ERC4626' AS contract_code, 'EVM_Premium_ERC_4626' AS prefix, 1800000 AS gas_estimate
+      UNION ALL SELECT 'EVERGROW_DIVIDENDS',    'EverGrowDividends', 'EVM_Premium_EverGrow_Dividends',    2300000
+      UNION ALL SELECT 'GOVERNANCE_YIELD',      'GovernanceYield',   'EVM_Premium_Governance_Yield',      2500000
+      UNION ALL SELECT 'OPENZEPPELIN_GOVERNOR', 'OZGovernor',        'EVM_Premium_OpenZeppelin_Governor', 3000000
+      UNION ALL SELECT 'SAFEMOON_ENHANCED',     'SafeMoonEnhanced',  'EVM_Premium_SafeMoon_Enhanced',     2300000
+      UNION ALL SELECT 'ERC20PAUSABLE',         'ERC20Pausable',     'EVM_Premium_ERC20Pausable',         2100000) AS p
+  CROSS JOIN (SELECT 'ETH' AS chain_id UNION ALL SELECT 'BASE' UNION ALL SELECT 'BNB'
+              UNION ALL SELECT 'POLY' UNION ALL SELECT 'AVAX') AS m
+  JOIN chains c ON c.id = m.chain_id AND c.is_testnet = 0 AND c.chain_type = 'EVM'
+) AS src
+ON DUPLICATE KEY UPDATE
+  contract_code = src.contract_code, bytecode_path = src.bytecode_path, abi_path = src.abi_path,
+  deployment_cost_estimate = src.deployment_cost_estimate, gas_estimate = src.gas_estimate,
+  training_guide_text = src.training_guide_text, status = 'ACTIVE';
 
 -- --- Testnet parity: every ACTIVE contract on a mainnet is also on its testnet ---
 -- (BASESEP <- BASE, SEPOLIA <- ETH, BNBTEST <- BNB, FUJI <- AVAX, AMOY <- POLY). INSERT IGNORE on
@@ -502,7 +471,7 @@ JOIN available_contracts src ON src.chain_id = m.mainnet_id AND src.status = 'AC
 WHERE src.template_id IS NOT NULL;
 
 -- --- Premium EVM templates: ACTIVE and free on every EVM testnet ---------------
--- Mainnet Premium rows stay COMING_SOON until mainnet Premium is opened on purpose.
+-- Mainnet Premium rows are ACTIVE (block above, Phase 4).
 -- gas_estimate = measured deploy gas x 1.4, rounded up to 100k (anvil, 2026-12-12):
 --   ERC4626Vault 1 232 255, EverGrowDividends 1 574 756, GovernanceYield 1 783 231,
 --   OZGovernor 2 078 965, SafeMoonEnhanced 1 607 249, ERC20Pausable 1 462 226.

@@ -2,6 +2,8 @@
 // Source for craft/assets/js/solana.bundle.js (build: node scripts/build-solana-bundle.mjs).
 // Exposes window.CoinCrafterSolana: builds and signs SPL / Token-2022 mint transactions
 // for Phantom. The browser never holds a private key except the fresh mint keypair.
+// Which options each template wires comes from craft/contracts/solana-templates.json,
+// the same file craft/includes/solana.php validates and verifies against.
 import { Buffer } from 'buffer';
 import bs58 from 'bs58';
 import {
@@ -9,22 +11,29 @@ import {
 } from '@solana/web3.js';
 import {
     TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID, ASSOCIATED_TOKEN_PROGRAM_ID,
-    MINT_SIZE, ExtensionType, getMintLen, TYPE_SIZE, LENGTH_SIZE,
+    MINT_SIZE, ExtensionType, getMintLen, TYPE_SIZE, LENGTH_SIZE, AuthorityType,
     getAssociatedTokenAddressSync,
     createInitializeMint2Instruction,
     createAssociatedTokenAccountInstruction,
     createAssociatedTokenAccountIdempotentInstruction,
     createMintToInstruction,
+    createSetAuthorityInstruction,
     createInitializeMetadataPointerInstruction,
     createInitializeTransferFeeConfigInstruction,
+    createInitializeNonTransferableMintInstruction,
+    createInitializeInterestBearingMintInstruction,
+    createInitializePermanentDelegateInstruction,
+    createInitializePausableConfigInstruction,
 } from '@solana/spl-token';
 import { createInitializeInstruction, pack } from '@solana/spl-token-metadata';
+import SPEC from '../../craft/contracts/solana-templates.json';
 
 export const U64_MAX = 18446744073709551615n;
-export const TEMPLATES = Object.freeze({
-    BASIC_SPL_TOKEN: TOKEN_PROGRAM_ID,
-    BASIC_TOKEN_2022: TOKEN_2022_PROGRAM_ID,
-});
+export const TEMPLATE_SPEC = SPEC;
+const PROGRAMS = { spl: TOKEN_PROGRAM_ID, token2022: TOKEN_2022_PROGRAM_ID };
+export const TEMPLATES = Object.freeze(Object.fromEntries(
+    Object.entries(SPEC.templates).map(([id, t]) => [id, PROGRAMS[t.program]])));
+const URI_RE = new RegExp(SPEC.limits.metadata_uri_pattern);
 
 /** supply * 10^decimals as a BigInt. supply: positive integer string; decimals: 0-9. */
 export function toBaseUnits(supply, decimals) {
@@ -42,6 +51,15 @@ export function supplyFitsU64(supply, decimals) {
     }
 }
 
+/** Percent string ("2.5") to basis points, within [minBps, maxBps]. */
+function percentToBps(value, label, minBps, maxBps) {
+    const raw = String(value ?? '').trim();
+    if (!/^[0-9]{1,2}(\.[0-9]{1,2})?$/.test(raw)) throw new Error(label + ' must be a percentage');
+    const bps = Math.round(Number(raw) * 100);
+    if (bps < minBps || bps > maxBps) throw new Error(label + ' must be ' + (minBps / 100) + '-' + (maxBps / 100) + '%');
+    return bps;
+}
+
 /** Split the supply: donationPercent (0-10, two decimals) goes to the donation wallet. */
 export function splitDonation(totalBase, donationPercent) {
     const bps = BigInt(Math.round((Number(donationPercent) || 0) * 100));
@@ -52,78 +70,174 @@ export function splitDonation(totalBase, donationPercent) {
 
 /** Transfer fee percent ("0.5".."10") to basis points. */
 export function feePercentToBps(percent) {
-    const bps = Math.round(Number(percent) * 100);
-    if (!Number.isInteger(bps) || bps < 50 || bps > 1000) throw new Error('Transfer fee must be 0.5-10%');
-    return bps;
+    return percentToBps(percent, 'Transfer fee', SPEC.limits.transfer_fee_bps_min, SPEC.limits.transfer_fee_bps_max);
+}
+
+const isOn = (v) => v === true || v === 'on' || v === '1' || v === 1 || v === 'true';
+const blank = (v) => v === undefined || v === null || String(v).trim() === '';
+
+/**
+ * Normalized, validated options for one template from raw form values. Options a template
+ * does not list in solana-templates.json are ignored. Mirrors cc_sol_token_config() in
+ * craft/includes/solana.php field for field.
+ */
+export function tokenConfig(template, decimals, supply, raw = {}) {
+    const spec = SPEC.templates[template];
+    if (!spec) throw new Error('Template not available on Solana: ' + template);
+    const has = (f) => spec.features.includes(f);
+    const d = Number(decimals);
+    const total = toBaseUnits(supply, d);
+    if (total > U64_MAX) throw new Error('Initial supply x 10^decimals is larger than Solana allows');
+
+    let transferFeeBps = null;
+    if (has('transfer_fee')) {
+        const v = raw.transfer_fee;
+        if (spec.transfer_fee_required || !(blank(v) || String(v).trim() === '0')) transferFeeBps = feePercentToBps(v);
+    }
+    let transferFeeMax = transferFeeBps === null ? null : total;
+    if (transferFeeBps !== null && has('transfer_fee_max') && !blank(raw.transfer_fee_max)) {
+        const max = toBaseUnits(String(raw.transfer_fee_max).trim(), d);
+        if (max > U64_MAX) throw new Error('Maximum transfer fee x 10^decimals is larger than Solana allows');
+        transferFeeMax = max;
+    }
+    const uri = has('metadata_uri') && !blank(raw.metadata_uri) ? String(raw.metadata_uri).trim() : '';
+    if (uri !== '' && !URI_RE.test(uri)) throw new Error('Metadata URI must be an https:// link (up to 120 characters)');
+
+    const allocations = [];
+    for (const key of ['treasury', 'staking']) {
+        if (!has(key + '_wallet')) continue;
+        const wallet = blank(raw[key + '_wallet']) ? '' : String(raw[key + '_wallet']).trim();
+        const bps = blank(raw[key + '_percent']) ? 0 : percentToBps(raw[key + '_percent'], key + ' allocation', 0, SPEC.limits.allocation_bps_max);
+        if (bps > 0 && wallet === '') throw new Error('Enter the ' + key + ' wallet for its allocation');
+        if (wallet !== '' && !isAddress(wallet)) throw new Error('Invalid ' + key + ' wallet address');
+        if (bps > 0) allocations.push({ key, wallet, bps });
+    }
+    const interestRateBps = has('interest_rate') && !blank(raw.interest_rate)
+        ? percentToBps(raw.interest_rate, 'Interest rate', 0, SPEC.limits.interest_rate_bps_max) : 0;
+
+    return {
+        template,
+        program: spec.program,
+        decimals: d,
+        supplyBase: total,
+        transferFeeBps,
+        transferFeeMax,
+        feeWithdrawWallet: transferFeeBps !== null && has('treasury_wallet') && !blank(raw.treasury_wallet) ? String(raw.treasury_wallet).trim() : null,
+        metadataUri: uri,
+        nonTransferable: has('non_transferable') && isOn(raw.non_transferable),
+        revokeMintAuthority: has('revoke_mint_authority') && isOn(raw.revoke_mint_authority),
+        freezeAuthority: has('freeze_authority') && isOn(raw.freeze_authority),
+        interestRateBps: interestRateBps > 0 ? interestRateBps : null,
+        permanentDelegate: has('permanent_delegate') && isOn(raw.permanent_delegate),
+        pausable: has('pausable') && isOn(raw.pausable),
+        allocations,
+    };
+}
+
+/** Token-2022 mint extensions a config needs, in initialization order. */
+export function mintExtensions(cfg) {
+    if (cfg.program !== 'token2022') return [];
+    const ext = [ExtensionType.MetadataPointer];
+    if (cfg.transferFeeBps !== null) ext.push(ExtensionType.TransferFeeConfig);
+    if (cfg.nonTransferable) ext.push(ExtensionType.NonTransferable);
+    if (cfg.interestRateBps !== null) ext.push(ExtensionType.InterestBearingConfig);
+    if (cfg.permanentDelegate) ext.push(ExtensionType.PermanentDelegate);
+    if (cfg.pausable) ext.push(ExtensionType.PausableConfig);
+    return ext;
 }
 
 /**
  * Account sizes for the mint. Token-2022: createAccount gets the extension space;
  * the rent must also cover the TokenMetadata the program reallocs in later.
+ * Accepts a config from tokenConfig() or (legacy) a template id + { transferFeeBps }.
  */
-export function mintSizes(template, { name = '', symbol = '', transferFeeBps = null, mint = PublicKey.default, updateAuthority = PublicKey.default } = {}) {
-    if (template === 'BASIC_SPL_TOKEN') return { space: MINT_SIZE, rentSpace: MINT_SIZE };
-    if (template !== 'BASIC_TOKEN_2022') throw new Error('Template not available on Solana yet: ' + template);
-    const extensions = [ExtensionType.MetadataPointer];
-    if (transferFeeBps !== null) extensions.push(ExtensionType.TransferFeeConfig);
-    const space = getMintLen(extensions);
-    const metadataLen = TYPE_SIZE + LENGTH_SIZE + pack({ mint, updateAuthority, name, symbol, uri: '', additionalMetadata: [] }).length;
+export function mintSizes(cfgOrTemplate, { name = '', symbol = '', transferFeeBps = null, mint = PublicKey.default, updateAuthority = PublicKey.default } = {}) {
+    const cfg = typeof cfgOrTemplate === 'string'
+        ? { program: SPEC.templates[cfgOrTemplate]?.program, transferFeeBps, nonTransferable: false, interestRateBps: null, permanentDelegate: false, pausable: false, metadataUri: '' }
+        : cfgOrTemplate;
+    if (!cfg.program) throw new Error('Template not available on Solana: ' + cfgOrTemplate);
+    if (cfg.program === 'spl') return { space: MINT_SIZE, rentSpace: MINT_SIZE };
+    const space = getMintLen(mintExtensions(cfg));
+    const metadataLen = TYPE_SIZE + LENGTH_SIZE + pack({ mint, updateAuthority, name, symbol, uri: cfg.metadataUri || '', additionalMetadata: [] }).length;
     return { space, rentSpace: space + metadataLen };
 }
 
 /**
  * Build the one mint transaction (unsigned). Instructions:
- *   SPL:        createAccount, initializeMint2, create owner ATA, mintTo [, donation ATA, mintTo]
- *   Token-2022: createAccount, initializeMetadataPointer, [initializeTransferFeeConfig],
- *               initializeMint2, initialize TokenMetadata (name, symbol), create owner ATA,
- *               mintTo [, donation ATA, mintTo]
- * The donation share is minted straight to the donation wallet, so total supply is exact
- * and no transfer fee applies to it.
+ *   createAccount,
+ *   Token-2022 only: initialize MetadataPointer [, TransferFeeConfig] [, NonTransferable]
+ *                    [, InterestBearingConfig] [, PermanentDelegate] [, PausableConfig],
+ *   initializeMint2 (mint authority = wallet, freeze authority = wallet or none),
+ *   Token-2022 only: initialize TokenMetadata (name, symbol, uri),
+ *   create owner ATA, mintTo owner,
+ *   [create donation / treasury / staking ATA, mintTo each],
+ *   [setAuthority MintTokens -> none]   (fixed supply)
+ * Every allocation is minted straight to its wallet, so total supply is exact and no
+ * transfer fee applies to it.
  */
 export async function buildMintTransaction(p) {
-    const programId = TEMPLATES[p.template];
-    if (!programId) throw new Error('Template not available on Solana yet: ' + p.template);
+    if (!TEMPLATES[p.template]) throw new Error('Template not available on Solana: ' + p.template);
+    const raw = { ...(p.options || {}) };
+    if (p.transferFeePercent != null && raw.transfer_fee === undefined) raw.transfer_fee = p.transferFeePercent;
+    const cfg = tokenConfig(p.template, p.decimals, p.supply, raw);
+    const programId = PROGRAMS[cfg.program];
+    const is2022 = cfg.program === 'token2022';
     const payer = new PublicKey(p.payer);
     const mint = p.mint.publicKey;
-    const decimals = Number(p.decimals);
-    const total = toBaseUnits(p.supply, decimals);
-    if (total > U64_MAX) throw new Error('Initial supply x 10^decimals is larger than Solana allows');
-    const is2022 = p.template === 'BASIC_TOKEN_2022';
-    const transferFeeBps = is2022 && p.transferFeePercent != null && p.transferFeePercent !== ''
-        ? feePercentToBps(p.transferFeePercent) : null;
-    if (is2022 && transferFeeBps === null) throw new Error('Token-2022 template needs a transfer fee');
+    const total = cfg.supplyBase;
 
-    const { space, rentSpace } = mintSizes(p.template, { name: p.name, symbol: p.symbol, transferFeeBps, mint, updateAuthority: payer });
+    const { space, rentSpace } = mintSizes(cfg, { name: p.name, symbol: p.symbol, mint, updateAuthority: payer });
     const lamports = await p.getRent(rentSpace);
 
     const tx = new Transaction();
     tx.add(SystemProgram.createAccount({ fromPubkey: payer, newAccountPubkey: mint, space, lamports, programId }));
     if (is2022) {
         tx.add(createInitializeMetadataPointerInstruction(mint, payer, mint, programId));
-        tx.add(createInitializeTransferFeeConfigInstruction(mint, payer, payer, transferFeeBps, total, programId));
+        if (cfg.transferFeeBps !== null) {
+            const withdraw = cfg.feeWithdrawWallet ? new PublicKey(cfg.feeWithdrawWallet) : payer;
+            tx.add(createInitializeTransferFeeConfigInstruction(mint, payer, withdraw, cfg.transferFeeBps, cfg.transferFeeMax, programId));
+        }
+        if (cfg.nonTransferable) tx.add(createInitializeNonTransferableMintInstruction(mint, programId));
+        if (cfg.interestRateBps !== null) tx.add(createInitializeInterestBearingMintInstruction(mint, payer, cfg.interestRateBps, programId));
+        if (cfg.permanentDelegate) tx.add(createInitializePermanentDelegateInstruction(mint, payer, programId));
+        if (cfg.pausable) tx.add(createInitializePausableConfigInstruction(mint, payer, programId));
     }
-    tx.add(createInitializeMint2Instruction(mint, decimals, payer, null, programId));
+    tx.add(createInitializeMint2Instruction(mint, cfg.decimals, payer, cfg.freezeAuthority ? payer : null, programId));
     if (is2022) {
         tx.add(createInitializeInstruction({
             programId, metadata: mint, updateAuthority: payer, mint, mintAuthority: payer,
-            name: p.name, symbol: p.symbol, uri: '',
+            name: p.name, symbol: p.symbol, uri: cfg.metadataUri,
         }));
     }
 
-    const { owner, donation } = splitDonation(total, p.donationPercent || 0);
+    const donationWallet = p.donationWallet && Number(p.donationPercent) > 0 ? p.donationWallet : null;
+    const shares = [];
+    if (donationWallet) shares.push({ key: 'donation', wallet: donationWallet, bps: BigInt(Math.round(Number(p.donationPercent) * 100)) });
+    if (donationWallet && (shares[0].bps < 0n || shares[0].bps > 1000n)) throw new Error('Donation must be 0-10%');
+    for (const a of cfg.allocations) shares.push({ key: a.key, wallet: a.wallet, bps: BigInt(a.bps) });
+    const amounts = { total, owner: total, donation: 0n, treasury: 0n, staking: 0n };
+    for (const s of shares) {
+        s.amount = total * s.bps / 10000n;
+        amounts[s.key] = s.amount;
+        amounts.owner -= s.amount;
+    }
+    if (amounts.owner <= 0n) throw new Error('Allocations leave nothing for the owner');
+
     const ownerAta = getAssociatedTokenAddressSync(mint, payer, false, programId, ASSOCIATED_TOKEN_PROGRAM_ID);
     tx.add(createAssociatedTokenAccountInstruction(payer, ownerAta, payer, mint, programId, ASSOCIATED_TOKEN_PROGRAM_ID));
-    if (owner > 0n) tx.add(createMintToInstruction(mint, ownerAta, payer, owner, [], programId));
+    tx.add(createMintToInstruction(mint, ownerAta, payer, amounts.owner, [], programId));
 
-    let donationAta = null;
-    if (donation > 0n && p.donationWallet) {
-        const wallet = new PublicKey(p.donationWallet);
-        donationAta = getAssociatedTokenAddressSync(mint, wallet, true, programId, ASSOCIATED_TOKEN_PROGRAM_ID);
-        tx.add(createAssociatedTokenAccountIdempotentInstruction(payer, donationAta, wallet, mint, programId, ASSOCIATED_TOKEN_PROGRAM_ID));
-        tx.add(createMintToInstruction(mint, donationAta, payer, donation, [], programId));
-    } else if (donation > 0n) {
-        tx.instructions.pop();
-        tx.add(createMintToInstruction(mint, ownerAta, payer, total, [], programId));
+    const atas = {};
+    for (const s of shares) {
+        if (s.amount <= 0n) continue;
+        const wallet = new PublicKey(s.wallet);
+        const ata = getAssociatedTokenAddressSync(mint, wallet, true, programId, ASSOCIATED_TOKEN_PROGRAM_ID);
+        atas[s.key] = ata.toBase58();
+        tx.add(createAssociatedTokenAccountIdempotentInstruction(payer, ata, wallet, mint, programId, ASSOCIATED_TOKEN_PROGRAM_ID));
+        tx.add(createMintToInstruction(mint, ata, payer, s.amount, [], programId));
+    }
+    if (cfg.revokeMintAuthority) {
+        tx.add(createSetAuthorityInstruction(mint, payer, AuthorityType.MintTokens, null, [], programId));
     }
 
     tx.feePayer = payer;
@@ -132,10 +246,12 @@ export async function buildMintTransaction(p) {
         transaction: tx,
         mint: mint.toBase58(),
         ownerAta: ownerAta.toBase58(),
-        donationAta: donationAta ? donationAta.toBase58() : null,
-        amounts: { total, owner: donationAta ? owner : total, donation: donationAta ? donation : 0n },
+        donationAta: atas.donation || null,
+        allocationAtas: atas,
+        amounts,
         rentLamports: lamports,
-        transferFeeBps,
+        transferFeeBps: cfg.transferFeeBps,
+        config: cfg,
     };
 }
 

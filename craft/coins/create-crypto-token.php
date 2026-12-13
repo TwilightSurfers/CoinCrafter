@@ -45,8 +45,8 @@ $pdo = new PDO(
 $stmt = $pdo->prepare("SELECT id, name, friendly_text, rpc_url, native_token, chain_type, is_testnet, explorer_url, chain_id_hex FROM chains WHERE status = 'ACTIVE' ORDER BY name");
 $stmt->execute();
 $chainsForJS = $stmt->fetchAll(PDO::FETCH_ASSOC);
-// One casing everywhere: 'EVM' | 'SOLANA'. Solana Devnet is live; Solana mainnet
-// stays visible but disabled ("coming soon") until Devnet is signed off.
+// One casing everywhere: 'EVM' | 'SOLANA'. Solana chains not in CC_SOL_ENABLED_CHAINS
+// stay visible but disabled ("coming soon"). The faucet tip is for Solana Devnet only.
 foreach ($chainsForJS as &$chain) {
     $chain['chain_type'] = strtoupper((string) $chain['chain_type']) === 'SOLANA' ? 'SOLANA' : 'EVM';
     $chain['is_testnet'] = (bool) $chain['is_testnet'];

@@ -131,6 +131,14 @@
       "error_message": "Select a transfer fee percentage.",
       "group": "Tax Settings",
       "column": "left"
+    },
+    {
+      "id": "owner_mint_note",
+      "label": "Owner powers: mint",
+      "type": "note",
+      "description": "Disclosure: your wallet keeps the mint authority, so it can mint more tokens at any time. This is public on-chain. Pick an Advanced or Premium template to launch with a fixed supply.",
+      "group": "Basic Settings",
+      "column": "left"
     }
   ]
 }
